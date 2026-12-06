@@ -1,0 +1,2326 @@
+<!DOCTYPE html>
+<html lang="ms">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>SIRAH QUEST: Jejak Pejuang Islam (3D)</title>
+  <!-- Tailwind CSS untuk UI mesra kelas & responsif -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Fon mesra pelajar & paparan pintar -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet">
+  <!-- Three.js & OrbitControls melalui CDN -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+
+  <style>
+    :root {
+      --teal-dark: #0f766e;
+      --cream-soft: #fdf6e3;
+      --green-soft: #86efac;
+      --blue-navy: #1e3a8a;
+      --pink-soft: #f472b6;
+    }
+
+    * {
+      box-sizing: border-box;
+      user-select: none;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    body, html {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      font-family: 'Plus Jakarta Sans', sans-serif;
+      background-color: var(--cream-soft);
+      color: #134e4a;
+    }
+
+    h1, h2, h3, .font-display {
+      font-family: 'Fredoka', sans-serif;
+    }
+
+    #canvas-container {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      z-index: 1;
+    }
+
+    /* Transisi pudar/sembunyi sementara semasa watak bergerak supaya papan 3D jelas */
+    .hud-fade-target {
+      transition: opacity 0.35s ease, transform 0.35s ease;
+    }
+    .hud-hidden-active {
+      opacity: 0 !important;
+      transform: translateY(-10px);
+      pointer-events: none !important;
+    }
+    .dice-panel-hidden-active {
+      opacity: 0 !important;
+      transform: translateY(24px);
+      pointer-events: none !important;
+    }
+
+    /* Kad UI gaya lembut & bulat mesra kanak-kanak */
+    .edu-card {
+      background: rgba(253, 246, 227, 0.96);
+      backdrop-filter: blur(10px);
+      border: 3px solid #0f766e;
+      border-radius: 28px;
+      box-shadow: 0 18px 40px -10px rgba(15, 118, 110, 0.28), 0 6px 0 #0f766e;
+    }
+
+    .edu-pill {
+      background: rgba(253, 246, 227, 0.94);
+      backdrop-filter: blur(8px);
+      border: 2.5px solid #0f766e;
+      border-radius: 9999px;
+      box-shadow: 0 6px 16px rgba(15, 118, 110, 0.18);
+    }
+
+    .btn-3d {
+      transition: transform 0.14s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.14s ease, background-color 0.2s;
+      border-radius: 20px;
+      font-family: 'Fredoka', sans-serif;
+      cursor: pointer;
+    }
+
+    .btn-3d:active:not(:disabled) {
+      transform: translateY(4px);
+      box-shadow: 0 2px 0 currentColor !important;
+    }
+
+    .btn-3d:disabled {
+      opacity: 0.55;
+      cursor: not-allowed;
+    }
+
+    .btn-teal {
+      background: linear-gradient(180deg, #14b8a6 0%, #0f766e 100%);
+      color: #fdf6e3;
+      box-shadow: 0 6px 0 #115e59;
+      border: 2px solid #0d9488;
+    }
+
+    .btn-green {
+      background: linear-gradient(180deg, #86efac 0%, #4ade80 100%);
+      color: #064e3b;
+      box-shadow: 0 6px 0 #15803d;
+      border: 2px solid #22c55e;
+    }
+
+    /* Animasi pop-in untuk modal kuiz */
+    @keyframes popIn {
+      0% { opacity: 0; transform: scale(0.86) translateY(18px); }
+      100% { opacity: 1; transform: scale(1) translateY(0); }
+    }
+    .animate-pop {
+      animation: popIn 0.32s cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
+    }
+
+    @keyframes floatSlow {
+      0%, 100% { transform: translateY(0px); }
+      50% { transform: translateY(-6px); }
+    }
+    .animate-float {
+      animation: floatSlow 2.8s ease-in-out infinite;
+    }
+
+    /* Bar skrol kemas untuk skrin kecil */
+    .custom-scroll::-webkit-scrollbar {
+      width: 6px;
+    }
+    .custom-scroll::-webkit-scrollbar-track {
+      background: rgba(15, 118, 110, 0.08);
+      border-radius: 10px;
+    }
+    .custom-scroll::-webkit-scrollbar-thumb {
+      background: #0f766e;
+      border-radius: 10px;
+    }
+
+    /* Konfeti kemenangan */
+    .confetti-piece {
+      position: fixed;
+      width: 12px;
+      height: 12px;
+      top: -20px;
+      z-index: 60;
+      pointer-events: none;
+      animation: confettiFall linear forwards;
+    }
+    @keyframes confettiFall {
+      to {
+        transform: translateY(105vh) rotate(720deg);
+      }
+    }
+  </style>
+</head>
+<body>
+
+  <!-- Kanvas 3D Utama -->
+  <div id="canvas-container"></div>
+
+  <!-- =========================================================
+       1. SKRIN MULA (SETUP OVERLAY DI ATAS PEMANDANGAN 3D)
+       ========================================================= -->
+  <div id="start-screen" class="fixed inset-0 z-30 flex items-center justify-center p-3 sm:p-6 bg-teal-950/35 backdrop-blur-[2px] overflow-y-auto">
+    <div class="edu-card w-full max-w-3xl p-5 sm:p-8 my-auto animate-pop custom-scroll max-h-[95vh] overflow-y-auto">
+      <div class="text-center mb-5">
+        <span class="inline-block px-4 py-1 rounded-full text-xs sm:text-sm font-bold tracking-wider uppercase bg-[#86efac] text-[#064e3b] border-2 border-[#0f766e] mb-2">
+          Permainan Pendidikan 3D Interaktif
+        </span>
+        <h1 class="text-3xl sm:text-5xl font-bold text-[#0f766e] tracking-tight drop-shadow-sm">
+          SIRAH QUEST
+        </h1>
+        <p class="text-base sm:text-xl font-bold text-[#1e3a8a] mt-0.5">
+          Jejak Pejuang Islam • Edisi Ular &amp; Tangga 50 Petak
+        </p>
+      </div>
+
+      <!-- Pilihan Mod Pemain -->
+      <div class="mb-5">
+        <label class="block text-sm font-extrabold text-[#0f766e] uppercase tracking-wide mb-2 text-center">
+          Pilih Mod Permainan
+        </label>
+        <div class="grid grid-cols-2 gap-3 max-w-md mx-auto">
+          <button type="button" id="mode-1p" onclick="setGameMode(1)"
+            class="btn-3d py-3 px-4 font-bold text-base sm:text-lg flex items-center justify-center gap-2 border-2 border-[#0f766e] bg-[#0f766e] text-[#fdf6e3] shadow-[0_5px_0_#115e59]">
+            <span>🧑</span> 1 Pemain (Solo)
+          </button>
+          <button type="button" id="mode-2p" onclick="setGameMode(2)"
+            class="btn-3d py-3 px-4 font-bold text-base sm:text-lg flex items-center justify-center gap-2 border-2 border-[#0f766e] bg-white text-[#0f766e] shadow-[0_5px_0_#0f766e]">
+            <span>👫</span> 2 Pemain (Kelas)
+          </button>
+        </div>
+      </div>
+
+      <!-- Konfigurasi Pemain 1 & Pemain 2 -->
+      <div id="players-config-grid" class="grid grid-cols-1 md:grid-cols-2 gap-4 mb-6">
+        <!-- Kad Pemain 1 -->
+        <div class="rounded-3xl p-4 bg-white/90 border-2 border-[#0f766e] shadow-sm">
+          <div class="flex items-center justify-between mb-2">
+            <span class="px-3 py-1 rounded-full text-xs font-extrabold bg-[#86efac] text-[#064e3b] border border-[#0f766e]">
+              PEMAIN 1 (Aksen Hijau/Teal)
+            </span>
+            <span class="text-xl">🕌</span>
+          </div>
+          <label class="block text-xs font-bold text-teal-900 mb-1">Nama Pemain 1:</label>
+          <input id="p1-name" type="text" maxlength="16" value="Pemain 1" placeholder="Masukkan nama..."
+            class="w-full px-3.5 py-2.5 rounded-xl border-2 border-[#0f766e]/40 focus:border-[#0f766e] focus:outline-none font-bold text-[#1e3a8a] bg-[#fdf6e3] mb-3 text-base" />
+
+          <label class="block text-xs font-bold text-teal-900 mb-1.5">Pilih Watak Pelajar:</label>
+          <div class="grid grid-cols-2 gap-2">
+            <button type="button" id="p1-char-boy" onclick="selectChar(1, 'boy')"
+              class="p-2.5 rounded-2xl border-2 border-[#0f766e] bg-[#0f766e]/15 font-bold text-xs sm:text-sm text-[#0f766e] flex flex-col items-center gap-1 transition">
+              <span class="text-2xl">👦🏽</span>
+              <span>Pelajar Lelaki</span>
+            </button>
+            <button type="button" id="p1-char-girl" onclick="selectChar(1, 'girl')"
+              class="p-2.5 rounded-2xl border-2 border-gray-300 bg-white font-bold text-xs sm:text-sm text-gray-600 flex flex-col items-center gap-1 transition">
+              <span class="text-2xl">🧕🏽</span>
+              <span>Pelajar Perempuan</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Kad Pemain 2 -->
+        <div id="p2-config-card" class="rounded-3xl p-4 bg-white/90 border-2 border-[#f472b6] shadow-sm hidden">
+          <div class="flex items-center justify-between mb-2">
+            <span class="px-3 py-1 rounded-full text-xs font-extrabold bg-[#f472b6]/25 text-[#9d174d] border border-[#f472b6]">
+              PEMAIN 2 (Aksen Merah Jambu)
+            </span>
+            <span class="text-xl">🌟</span>
+          </div>
+          <label class="block text-xs font-bold text-pink-900 mb-1">Nama Pemain 2:</label>
+          <input id="p2-name" type="text" maxlength="16" value="Pemain 2" placeholder="Masukkan nama..."
+            class="w-full px-3.5 py-2.5 rounded-xl border-2 border-[#f472b6]/50 focus:border-[#f472b6] focus:outline-none font-bold text-[#1e3a8a] bg-[#fdf6e3] mb-3 text-base" />
+
+          <label class="block text-xs font-bold text-pink-900 mb-1.5">Pilih Watak Pelajar:</label>
+          <div class="grid grid-cols-2 gap-2">
+            <button type="button" id="p2-char-boy" onclick="selectChar(2, 'boy')"
+              class="p-2.5 rounded-2xl border-2 border-gray-300 bg-white font-bold text-xs sm:text-sm text-gray-600 flex flex-col items-center gap-1 transition">
+              <span class="text-2xl">👦🏽</span>
+              <span>Pelajar Lelaki</span>
+            </button>
+            <button type="button" id="p2-char-girl" onclick="selectChar(2, 'girl')"
+              class="p-2.5 rounded-2xl border-2 border-[#f472b6] bg-[#f472b6]/20 font-bold text-xs sm:text-sm text-[#9d174d] flex flex-col items-center gap-1 transition">
+              <span class="text-2xl">🧕🏽</span>
+              <span>Pelajar Perempuan</span>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Ringkasan Peraturan Ringkas -->
+      <div class="rounded-2xl bg-[#0f766e]/10 border border-[#0f766e]/30 p-3.5 mb-6 text-xs sm:text-sm text-[#134e4a] grid grid-cols-1 sm:grid-cols-3 gap-2 text-center font-semibold">
+        <div>🎲 <strong>50 Petak Rawak:</strong> Setiap petak mempunyai 1 soalan Sirah unik.</div>
+        <div>🪜 <strong>8 Tangga (Naik):</strong> Jawab BETUL untuk memanjat naik lebih tinggi!</div>
+        <div>🐍 <strong>5 Ular (Penyelamat):</strong> Jawab BETUL untuk elak jatuh ke ekor ular!</div>
+      </div>
+
+      <!-- Butang Mula Main -->
+      <div class="text-center">
+        <button type="button" onclick="startGame()"
+          class="btn-3d btn-green w-full sm:w-auto px-10 py-4 text-xl sm:text-2xl font-bold tracking-wide inline-flex items-center justify-center gap-3">
+          <span>🚀</span> MULA MAIN SEKARANG
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- =========================================================
+       2. HUD DALAM PERMAINAN (TOP BAR & PANEL DADU BAWAH)
+       ========================================================= -->
+  <div id="game-hud" class="fixed inset-0 z-20 pointer-events-none hidden flex flex-col justify-between p-3 sm:p-5">
+
+    <!-- BAR ATAS: Status Pemain & Kawalan Papan Pintar -->
+    <div id="hud-top-bar" class="hud-fade-target flex flex-wrap items-start justify-between gap-2">
+      <!-- Kad Status Pemain -->
+      <div class="flex flex-wrap items-center gap-2 sm:gap-3 pointer-events-auto">
+        <!-- Pemain 1 Pill -->
+        <div id="hud-p1-card" class="edu-pill px-3.5 py-2 flex items-center gap-2.5 transition-all duration-300 ring-4 ring-[#86efac]">
+          <div class="w-9 h-9 rounded-full bg-[#0f766e] text-[#fdf6e3] flex items-center justify-center text-lg font-bold shadow-inner" id="hud-p1-icon">👦🏽</div>
+          <div>
+            <div class="flex items-center gap-1.5">
+              <span id="hud-p1-name" class="font-display font-bold text-sm sm:text-base text-[#0f766e]">Pemain 1</span>
+              <span id="hud-p1-turn-badge" class="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-[#86efac] text-[#064e3b]">GILIRAN</span>
+            </div>
+            <div class="text-xs font-bold text-[#1e3a8a]">
+              Petak: <span id="hud-p1-pos" class="text-sm font-extrabold">1</span>/50 • Betul: <span id="hud-p1-score">0</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Pemain 2 Pill -->
+        <div id="hud-p2-card" class="edu-pill px-3.5 py-2 flex items-center gap-2.5 transition-all duration-300 opacity-75 hidden">
+          <div class="w-9 h-9 rounded-full bg-[#f472b6] text-[#831843] flex items-center justify-center text-lg font-bold shadow-inner" id="hud-p2-icon">🧕🏽</div>
+          <div>
+            <div class="flex items-center gap-1.5">
+              <span id="hud-p2-name" class="font-display font-bold text-sm sm:text-base text-[#9d174d]">Pemain 2</span>
+              <span id="hud-p2-turn-badge" class="hidden px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-[#f472b6] text-white">GILIRAN</span>
+            </div>
+            <div class="text-xs font-bold text-[#1e3a8a]">
+              Petak: <span id="hud-p2-pos" class="text-sm font-extrabold">1</span>/50 • Betul: <span id="hud-p2-score">0</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Butang Utiliti (Kamera, Bunyi, Panduan, Skrin Penuh) -->
+      <div class="flex items-center gap-2 pointer-events-auto">
+        <button type="button" onclick="toggleCameraView()" id="btn-cam-toggle" title="Tukar Sudut Kamera"
+          class="edu-pill px-3 py-2 text-xs sm:text-sm font-bold text-[#0f766e] hover:bg-[#86efac]/30 flex items-center gap-1.5 cursor-pointer">
+          <span>🎥</span> <span class="hidden sm:inline" id="cam-mode-label">Pandangan Papan</span>
+        </button>
+
+        <button type="button" onclick="toggleHelpModal(true)" title="Panduan Tangga & Ular"
+          class="edu-pill w-10 h-10 flex items-center justify-center text-base font-bold text-[#0f766e] hover:bg-[#86efac]/30 cursor-pointer">
+          ❓
+        </button>
+
+        <button type="button" onclick="toggleAudio()" id="btn-audio-toggle" title="Tutup/Buka Bunyi"
+          class="edu-pill w-10 h-10 flex items-center justify-center text-base font-bold text-[#0f766e] hover:bg-[#86efac]/30 cursor-pointer">
+          🔊
+        </button>
+
+        <button type="button" onclick="toggleFullscreen()" title="Skrin Penuh (Smartboard)"
+          class="edu-pill w-10 h-10 flex items-center justify-center text-base font-bold text-[#0f766e] hover:bg-[#86efac]/30 cursor-pointer">
+          ⛶
+        </button>
+      </div>
+    </div>
+
+    <!-- MESEJ STATUS GILIRAN TENGAH ATAS (HILANG SEMENTARA WAKTU BERGERAK) -->
+    <div id="status-banner" class="hud-fade-target mx-auto my-1 pointer-events-none">
+      <div class="edu-pill px-5 py-2 bg-[#0f766e] text-[#fdf6e3] border-[#86efac] text-center shadow-lg">
+        <p id="status-text" class="font-display font-bold text-sm sm:text-lg tracking-wide">
+          Giliran Pemain 1 — Tekan "Baling Dadu" untuk bergerak!
+        </p>
+      </div>
+    </div>
+
+    <!-- PANEL BAWAH: PAPARAN DADU & BUTANG BALING DADU (HILANG SEMENTARA WAKTU BERGERAK) -->
+    <div id="dice-panel-wrapper" class="hud-fade-target flex flex-col items-center justify-end pb-1 sm:pb-2">
+      <div class="edu-card px-5 py-3 sm:px-7 sm:py-4 pointer-events-auto flex items-center gap-4 sm:gap-6">
+        <div id="dice-display-box" class="w-14 h-14 sm:w-16 sm:h-16 rounded-2xl bg-white border-3 border-[#0f766e] shadow-inner flex items-center justify-center text-3xl sm:text-4xl font-display font-extrabold text-[#1e3a8a]">
+          🎲
+        </div>
+
+        <div class="flex flex-col">
+          <span id="dice-turn-label" class="text-xs sm:text-sm font-extrabold uppercase tracking-wider text-[#0f766e]">
+            Giliran Pemain 1
+          </span>
+          <button type="button" id="roll-dice-btn" onclick="handleRollDice()"
+            class="btn-3d btn-teal px-6 py-3 sm:px-8 sm:py-3.5 text-lg sm:text-xl font-bold flex items-center gap-2.5 mt-1">
+            <span>🎲</span> BALING DADU
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- =========================================================
+       3. MODAL KUIZ SIRAH
+       ========================================================= -->
+  <div id="quiz-modal" class="fixed inset-0 z-40 hidden items-center justify-center p-3 sm:p-6 bg-teal-950/55 backdrop-blur-sm overflow-y-auto">
+    <div id="quiz-card-box" class="edu-card w-full max-w-2xl p-5 sm:p-7 my-auto animate-pop">
+      <div class="flex flex-wrap items-center justify-between gap-2 mb-3 pb-3 border-b-2 border-[#0f766e]/20">
+        <div class="flex items-center gap-2">
+          <span id="quiz-tile-badge" class="px-3.5 py-1 rounded-full font-display font-bold text-sm sm:text-base bg-[#0f766e] text-[#fdf6e3]">
+            Petak #1
+          </span>
+          <span id="quiz-topic-badge" class="px-3 py-1 rounded-full text-xs sm:text-sm font-bold bg-[#86efac]/60 text-[#064e3b] border border-[#0f766e]/30">
+            Sirah Nabawiyah
+          </span>
+        </div>
+        <span id="quiz-player-badge" class="px-3 py-1 rounded-full text-xs sm:text-sm font-extrabold bg-[#1e3a8a] text-white">
+          Pemain 1
+        </span>
+      </div>
+
+      <div id="quiz-special-banner" class="hidden mb-4 p-3 rounded-2xl font-display font-bold text-sm sm:text-base flex items-center gap-2.5">
+        <span id="quiz-special-icon" class="text-2xl">🪜</span>
+        <span id="quiz-special-text">CABARAN TANGGA! Jawab betul untuk naik ke petak atas!</span>
+      </div>
+
+      <h2 id="quiz-question-text" class="text-lg sm:text-2xl font-bold text-[#1e3a8a] leading-snug mb-5">
+        Soalan akan dipaparkan di sini...
+      </h2>
+
+      <div id="quiz-options-grid" class="grid grid-cols-1 gap-3 mb-4"></div>
+
+      <div id="quiz-feedback-box" class="hidden p-4 rounded-2xl mb-4 border-2 text-sm sm:text-base font-bold">
+        <p id="quiz-feedback-title" class="font-display text-lg mb-1"></p>
+        <p id="quiz-feedback-desc" class="font-medium"></p>
+      </div>
+
+      <div id="quiz-continue-wrap" class="hidden text-right">
+        <button type="button" id="quiz-continue-btn" onclick="closeQuizAndProceed()"
+          class="btn-3d btn-teal px-7 py-3 text-base sm:text-lg font-bold inline-flex items-center gap-2">
+          Teruskan Perjalanan <span>➡️</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- =========================================================
+       4. MODAL PANDUAN RINGKAS
+       ========================================================= -->
+  <div id="help-modal" class="fixed inset-0 z-40 hidden items-center justify-center p-4 bg-teal-950/50 backdrop-blur-sm">
+    <div class="edu-card w-full max-w-lg p-6 animate-pop">
+      <div class="flex items-center justify-between mb-4">
+        <h3 class="text-2xl font-bold text-[#0f766e]">Panduan Sirah Quest</h3>
+        <button type="button" onclick="toggleHelpModal(false)" class="w-9 h-9 rounded-full bg-[#0f766e] text-white font-bold">✕</button>
+      </div>
+      <div class="space-y-3 text-sm sm:text-base text-[#134e4a]">
+        <div class="p-3 rounded-2xl bg-[#86efac]/30 border border-[#0f766e]/30">
+          <strong class="text-[#0f766e]">🪜 8 Laluan Tangga (Naik):</strong><br/>
+          <b>2 → 18</b>, <b>5 → 19</b>, <b>9 → 28</b>, <b>12 → 27</b>, <b>15 → 25</b>, <b>21 → 39</b>, <b>29 → 44</b>, <b>32 → 49</b>.<br/>
+          <span class="text-xs">Jawab soalan dengan BETUL di kaki tangga untuk memanjat naik!</span>
+        </div>
+        <div class="p-3 rounded-2xl bg-[#f472b6]/20 border border-[#f472b6]/40">
+          <strong class="text-[#9d174d]">🐍 5 Laluan Ular (Turun):</strong><br/>
+          <b>16 → 4</b>, <b>24 → 7</b>, <b>34 → 13</b>, <b>42 → 26</b>, <b>47 → 30</b>.<br/>
+          <span class="text-xs">Jawab soalan penyelamat dengan BETUL untuk selamat daripada tergelincir turun!</span>
+        </div>
+        <div class="p-3 rounded-2xl bg-white/80 border border-[#0f766e]/20">
+          <strong class="text-[#1e3a8a]">🎮 Kawalan Kamera 3D:</strong><br/>
+          Semasa watak bergerak, paparan giliran disembunyikan seketika supaya papan jelas kelihatan. Seret skrin untuk memutar kamera.
+        </div>
+      </div>
+      <div class="mt-5 text-center">
+        <button type="button" onclick="toggleHelpModal(false)" class="btn-3d btn-teal px-6 py-2.5 font-bold">Faham, Jom Main!</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- =========================================================
+       5. MODAL KEMENANGAN
+       ========================================================= -->
+  <div id="victory-modal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-teal-950/65 backdrop-blur-md">
+    <div class="edu-card w-full max-w-lg p-6 sm:p-8 text-center animate-pop">
+      <div class="text-6xl mb-3 animate-float">🏆</div>
+      <span class="inline-block px-4 py-1 rounded-full text-xs font-extrabold uppercase bg-[#86efac] text-[#064e3b] border border-[#0f766e] mb-2">
+        Tamat Pengembaraan Sirah!
+      </span>
+      <h2 id="winner-title" class="text-3xl sm:text-4xl font-bold text-[#0f766e] mb-2">
+        Tahniah, Pemain 1!
+      </h2>
+      <p id="winner-subtitle" class="text-base sm:text-lg font-semibold text-[#1e3a8a] mb-5">
+        Berjaya menamatkan laluan 50 petak Jejak Pejuang Islam!
+      </p>
+
+      <div id="final-stats-box" class="rounded-2xl bg-white/90 border-2 border-[#0f766e]/30 p-4 mb-6 text-left space-y-2 text-sm sm:text-base font-bold"></div>
+
+      <button type="button" onclick="resetToMenu()"
+        class="btn-3d btn-green w-full py-4 text-xl font-bold flex items-center justify-center gap-2">
+        <span>🔄</span> MAIN SEMULA (SOALAN RAWAK BARU)
+      </button>
+    </div>
+  </div>
+
+  <script>
+    /* ==========================================================================
+       BAHAGIAN 1: BANK 50 SOALAN SIRAH LENGKAP (UHUD, KHANDAQ & BADAR)
+       ========================================================================== */
+    const MASTER_QUESTIONS = [
+      // --- PEPERANGAN UHUD (1 - 16) ---
+      {
+        topic: "Peperangan Uhud",
+        q: "Bilakah berlakunya Peperangan Uhud?",
+        options: ["7 Syawal Tahun ke-3 Hijrah", "17 Ramadan Tahun ke-2 Hijrah", "5 Syawal Tahun ke-4 Hijrah", "12 Rabiulawal Tahun ke-3 Hijrah"],
+        answer: 0
+      },
+      {
+        topic: "Peperangan Uhud",
+        q: "Di manakah berlakunya Peperangan Uhud?",
+        options: ["Di Padang Badar", "Di Bukit Uhud", "Di Kota Makkah", "Di Padang Arafah"],
+        answer: 1
+      },
+      {
+        topic: "Peperangan Uhud",
+        q: "Bagaimanakah Rasulullah SAW mengetahui bahawa kaum Qurayish akan menyerang orang Islam?",
+        options: ["Melalui wahyu daripada malaikat Jibril", "Melalui surat yang dikirim oleh Al-Abbas bin Abdul Muthalib", "Melalui risikan tentera Islam sendiri", "Melalui pengakuan tentera musyrikin yang ditangkap"],
+        answer: 1
+      },
+      {
+        topic: "Peperangan Uhud",
+        q: "Siapakah yang mengetuai tentera pemanah dalam Perang Uhud?",
+        options: ["Abdullah bin Jubair", "Khalid bin Al-Walid", "Hamzah bin Abdul Muthalib", "Sa'ad bin Abi Waqqas"],
+        answer: 0
+      },
+      {
+        topic: "Peperangan Uhud",
+        q: "Berapakah jumlah tentera pemanah orang Islam dalam Perang Uhud?",
+        options: ["30 orang", "50 orang", "70 orang", "100 orang"],
+        answer: 1
+      },
+      {
+        topic: "Peperangan Uhud",
+        q: "Apakah tugas khas yang diamanahkan kepada tentera pemanah dalam Perang Uhud?",
+        options: ["Mengumpul harta rampasan perang dengan segera", "Berjaga-jaga dan tidak meninggalkan posisi di atas bukit walau apa pun yang berlaku", "Menyerang barisan hadapan musuh secara bersemuka", "Melindungi laluan keluar dari kota Madinah"],
+        answer: 1
+      },
+      {
+        topic: "Peperangan Uhud",
+        q: "Apakah sebab utama sebahagian tentera pemanah meninggalkan Bukit Uhud?",
+        options: ["Kerana menyangka peperangan telah tamat dan ingin mengutip harta rampasan", "Kerana kehabisan anak panah untuk bertempur", "Kerana diarah oleh panglima tentera Islam untuk berundur", "Kerana diserang secara berdepan oleh musuh"],
+        answer: 0
+      },
+      {
+        topic: "Peperangan Uhud",
+        q: "Berapakah bilangan tentera Islam yang gugur mati syahid dalam Perang Uhud?",
+        options: ["30 orang", "50 orang", "70 orang", "100 orang"],
+        answer: 2
+      },
+      {
+        topic: "Peperangan Uhud",
+        q: "Berapakah bilangan tentera musyrikin yang terbunuh dalam Perang Uhud?",
+        options: ["15 orang", "30 orang", "50 orang", "70 orang"],
+        answer: 1
+      },
+      {
+        topic: "Peperangan Uhud",
+        q: "Berapakah jumlah tentera Islam yang ditawan oleh tentera musyrikin dalam Perang Uhud?",
+        options: ["Tiada seorang pun tentera Islam ditawan", "100 orang", "140 orang", "120 orang"],
+        answer: 2
+      },
+      {
+        topic: "Peperangan Uhud",
+        q: "Apakah faktor utama yang menyebabkan berlakunya Peperangan Uhud?",
+        options: ["Keinginan kaum Quraisy untuk menuntut bela atas kekalahan mereka dalam Perang Badar", "Perebutan kawasan perdagangan di Kota Makkah", "Pelanggaran Perjanjian Hudaibiyah oleh musyrikin", "Serangan mengejut daripada pihak Yahudi di Madinah"],
+        answer: 0
+      },
+      {
+        topic: "Peperangan Uhud",
+        q: "Siapakah yang memenangi Peperangan Uhud pada fasa akhir pertempuran?",
+        options: ["Tentera Islam", "Kaum Musyrikin Quraisy", "Pihak Yahudi Madinah", "Seri (tiada pemenang)"],
+        answer: 1
+      },
+      {
+        topic: "Peperangan Uhud",
+        q: "Siapakah ketua kaum munafik yang menarik balik tenteranya sebelum Perang Uhud bermula?",
+        options: ["Abu Sufyan bin Harb", "Abdullah bin Ubai bin Salul", "Abu Jahal", "Umayyah bin Khalaf"],
+        answer: 1
+      },
+      {
+        topic: "Peperangan Uhud",
+        q: "Siapakah antara bapa saudara Rasulullah SAW yang gugur syahid dalam Perang Uhud?",
+        options: ["Saidina Hamzah bin Abdul Muthalib", "Saidina Abu Talib bin Abdul Muthalib", "Al-Abbas bin Abdul Muthalib", "Abu Lahab bin Abdul Muthalib"],
+        answer: 0
+      },
+      {
+        topic: "Peperangan Uhud",
+        q: "Apakah nama bukit yang menjadi tempat tentera pemanah ditempatkan dalam Peperangan Uhud?",
+        options: ["Bukit Safa", "Bukit Rumat (Jabal Rumat)", "Bukit Marwah", "Bukit Nur"],
+        answer: 1
+      },
+      {
+        topic: "Peperangan Uhud",
+        q: "Apakah gelaran yang diberikan kepada Hamzah bin Abdul Muthalib?",
+        options: ["As-Siddiq", "Al-Faruq", "Singa Allah (Asadullah)", "Zun Nurain"],
+        answer: 2
+      },
+
+      // --- PEPERANGAN KHANDAQ (17 - 32) ---
+      {
+        topic: "Peperangan Khandaq",
+        q: "Apakah nama lain bagi Peperangan Khandaq?",
+        options: ["Perang Badar", "Perang Ahzab", "Perang Uhud", "Perang Hunain"],
+        answer: 1
+      },
+      {
+        topic: "Peperangan Khandaq",
+        q: "Peperangan Khandaq berlaku pada tahun ke berapa Hijrah?",
+        options: ["Tahun 2 Hijrah", "Tahun 3 Hijrah", "Tahun 5 Hijrah", "Tahun 8 Hijrah"],
+        answer: 2
+      },
+      {
+        topic: "Peperangan Khandaq",
+        q: "Siapakah yang mencadangkan supaya parit digali untuk mempertahankan Kota Madinah dalam Peperangan Khandaq?",
+        options: ["Abu Bakar As-Siddiq", "Umar bin Al-Khattab", "Ali bin Abi Talib", "Salman Al-Farisi"],
+        answer: 3
+      },
+      {
+        topic: "Peperangan Khandaq",
+        q: "Apakah maksud perkataan Khandaq?",
+        options: ["Bukit", "Parit", "Sungai", "Gunung"],
+        answer: 1
+      },
+      {
+        topic: "Peperangan Khandaq",
+        q: "Siapakah pemimpin tentera Islam dalam Peperangan Khandaq?",
+        options: ["Nabi Muhammad SAW", "Abu Sufyan", "Khalid bin Al-Walid", "Abu Jahal"],
+        answer: 0
+      },
+      {
+        topic: "Peperangan Khandaq",
+        q: "Siapakah yang mengetuai tentera musyrikin dalam Perangan Khandaq?",
+        options: ["Abu Talib", "Abu Sufyan", "Bilal bin Rabah", "Hamzah bin Abdul Muttalib"],
+        answer: 1
+      },
+      {
+        topic: "Peperangan Khandaq",
+        q: "Mengapakah kaum Muslimin menggali parit di sekitar Kota Madinah?",
+        options: ["Untuk mengairi tanaman", "Untuk membina tempat tinggal", "Untuk menghalang kemaraan musuh", "Untuk memudahkan perjalanan"],
+        answer: 2
+      },
+      {
+        topic: "Peperangan Khandaq",
+        q: "Berapakah anggaran jumlah tentera Islam dalam Perangan Khandaq?",
+        options: ["1,000 orang", "3,000 orang", "10,000 orang", "20,000 orang"],
+        answer: 1
+      },
+      {
+        topic: "Peperangan Khandaq",
+        q: "Berapakah anggaran jumlah tentera bersekutu (Ahzab) dalam Perang Khandaq?",
+        options: ["1,000 orang", "3,000 orang", "5,000 orang", "10,000 orang"],
+        answer: 3
+      },
+      {
+        topic: "Peperangan Khandaq",
+        q: "Apakah yang dimaksudkan dengan Ahzab?",
+        options: ["Kumpulan orang Islam", "Golongan kanak-kanak", "Gabungan beberapa kumpulan atau pakatan", "Kumpulan pedagang"],
+        answer: 2
+      },
+      {
+        topic: "Peperangan Khandaq",
+        q: "Apakah cabaran yang dihadapi oleh kaum Muslimin semasa Peperangan Khandaq?",
+        options: ["Kekurangan makanan dan cuaca sejuk", "Kekurangan tempat tinggal sahaja", "Kehilangan harta benda sahaja", "Kekurangan kenderaan"],
+        answer: 0
+      },
+      {
+        topic: "Peperangan Khandaq",
+        q: "Bagaimanakah Allah SWT membantu kaum Muslimin menghadapi tentera Ahzab?",
+        options: ["Menghantar bantuan makanan sahaja", "Menghantar angin kencang yang memporak-perandakan tentera musuh", "Menghantar tentera dari Rom", "Menurunkan hujan emas"],
+        answer: 1
+      },
+      {
+        topic: "Peperangan Khandaq",
+        q: "Apakah kesudahan Peperangan Khandaq?",
+        options: ["Tentera Islam mengalami kekalahan", "Kota Madinah ditawan musuh", "Tentera Ahzab berundur dan umat Islam terselamat", "Tentera Islam meninggalkan Madinah"],
+        answer: 2
+      },
+      {
+        topic: "Peperangan Khandaq",
+        q: "Apakah sifat terpuji yang ditunjukkan oleh para sahabat semasa menggali parit?",
+        options: ["Malas dan mementingkan diri", "Sabar, bekerjasama dan bersungguh-sungguh", "Sombong dan angkuh", "Takut dan berputus asa"],
+        answer: 1
+      },
+      {
+        topic: "Peperangan Khandaq",
+        q: "Apakah pengajaran utama daripada peristiwa Peperangan Khandaq?",
+        options: [
+          "Kita hendaklah mengutamakan kepentingan diri sendiri.",
+          "Kita hendaklah mudah berputus asa apabila menghadapi kesusahan.",
+          "Kita hendaklah sentiasa berusaha, bersabar, bekerjasama dan bertawakal kepada Allah SWT.",
+          "Kita hendaklah mengelakkan diri daripada membantu orang lain."
+        ],
+        answer: 2
+      },
+      {
+        topic: "Peperangan Khandaq",
+        q: "Apakah strategi yang digunakan oleh tentera Islam untuk menghadapi tentera musyrikin dalam Peperangan Khandaq?",
+        options: ["Menyerang musuh di Kota Makkah", "Membina kubu di atas gunung", "Menggali parit sebagai benteng pertahanan", "Bersembunyi di dalam gua"],
+        answer: 2
+      },
+
+      // --- PEPERANGAN BADAR (33 - 50) ---
+      {
+        topic: "Peperangan Badar",
+        q: "Bilakah berlakunya Perang Badar?",
+        options: ["17 Ramadan tahun kedua Hijrah", "17 Syawal tahun kedua Hijrah", "10 Ramadan tahun ketiga Hijrah", "12 Rabiulawal tahun pertama Hijrah"],
+        answer: 0
+      },
+      {
+        topic: "Peperangan Badar",
+        q: "Berapakah jumlah tentera Islam dalam Perang Badar?",
+        options: ["100 orang", "200 orang", "313 orang", "1,000 orang"],
+        answer: 2
+      },
+      {
+        topic: "Peperangan Badar",
+        q: "Berapakah jumlah tentera Quraisy dalam Perang Badar?",
+        options: ["313 orang", "500 orang", "700 orang", "1,000 orang"],
+        answer: 3
+      },
+      {
+        topic: "Peperangan Badar",
+        q: "Apakah sebab utama berlakunya Perang Badar?",
+        options: ["Perselisihan kaum Ansar", "Permusuhan kaum Quraisy terhadap Islam", "Perebutan kawasan pertanian", "Perselisihan kaum Muhajirin"],
+        answer: 1
+      },
+      {
+        topic: "Peperangan Badar",
+        q: "Mengapakah kaum Quraisy menganggap agama Islam sebagai ancaman?",
+        options: ["Kerana Islam semakin berkembang dan menjadi ancaman kepada mereka", "Kerana umat Islam meninggalkan Madinah", "Kerana umat Islam menolak perdagangan", "Kerana kaum Ansar berpindah ke Makkah"],
+        answer: 0
+      },
+      {
+        topic: "Peperangan Badar",
+        q: "Apakah keputusan Perang Badar bagi pihak tentera Islam?",
+        options: ["Mengalami kekalahan", "Mencapai kemenangan", "Berundur dari medan perang", "Memeterai perjanjian damai"],
+        answer: 1
+      },
+      {
+        topic: "Peperangan Badar",
+        q: "Berapakah jumlah tentera Islam yang gugur syahid dalam Perang Badar?",
+        options: ["10 orang", "14 orang", "30 orang", "70 orang"],
+        answer: 1
+      },
+      {
+        topic: "Peperangan Badar",
+        q: "Berapakah jumlah kaum musyrikin yang ditawan dalam Perang Badar?",
+        options: ["14 orang", "30 orang", "70 orang", "100 orang"],
+        answer: 2
+      },
+      {
+        topic: "Peperangan Badar",
+        q: "Siapakah antara pemimpin kaum Quraisy yang disebut dalam Perang Badar?",
+        options: ["Abu Jahal", "Abu Talib", "Abu Lahab", "Abu Sufyan"],
+        answer: 0
+      },
+      {
+        topic: "Peperangan Badar",
+        q: "Apakah pilihan yang diberikan kepada tawanan Perang Badar untuk membebaskan diri?",
+        options: ["Membayar harta tebusan", "Berpindah ke Habsyah", "Menyerahkan harta keluarga", "Menyertai tentera Islam"],
+        answer: 0
+      },
+      {
+        topic: "Peperangan Badar",
+        q: "Apakah pilihan lain yang diberikan kepada tawanan selain membayar tebusan?",
+        options: ["Melarikan diri dari Madinah", "Memeluk agama Islam", "Bekerja sebagai pedagang", "Menyertai tentera Quraisy"],
+        answer: 1
+      },
+      {
+        topic: "Peperangan Badar",
+        q: "Apakah yang perlu dilakukan oleh tawanan Perang Badar yang pandai membaca dan menulis?",
+        options: ["Membayar dua kali ganda tebusan", "Mengajar 10 orang kanak-kanak Madinah membaca dan menulis", "Menjadi pemimpin masyarakat", "Membina masjid di Madinah"],
+        answer: 1
+      },
+      {
+        topic: "Peperangan Badar",
+        q: "Berapakah orang kanak-kanak Madinah yang perlu diajar oleh tawanan Perang Badar yang pandai membaca dan menulis?",
+        options: ["5 orang", "8 orang", "10 orang", "20 orang"],
+        answer: 2
+      },
+      {
+        topic: "Peperangan Badar",
+        q: "Apakah maklumat yang disampaikan oleh Abbas bin Abdul Muthalib kepada Rasulullah SAW?",
+        options: ["Tentera Quraisy Makkah telah bergerak untuk menyerang orang Islam di Madinah", "Tentera Rom telah memasuki Makkah", "Kaum Anshar telah meninggalkan Madinah", "Kaum Quraisy ingin memeluk Islam"],
+        answer: 0
+      },
+      {
+        topic: "Peperangan Badar",
+        q: "Apakah pengajaran yang boleh diambil daripada tindakan tawanan Perang Badar mengajar kanak-kanak membaca dan menulis?",
+        options: ["Ilmu pengetahuan tidak penting ketika peperangan", "Pendidikan dan ilmu pengetahuan mempunyai nilai yang tinggi", "Kanak-kanak tidak perlu belajar", "Tawanan tidak boleh memberikan makanan kepada masyarakat"],
+        answer: 1
+      },
+      {
+        topic: "Peperangan Badar",
+        q: "Apakah tindakan Rasulullah SAW sebelum bermulanya Perang Badar?",
+        options: ["Berdoa memohon pertolongan Allah SWT", "Meninggalkan Kota Madinah", "Menyerahkan semua senjata kepada musuh", "Mengarahkan tentera Islam berundur"],
+        answer: 0
+      },
+      {
+        topic: "Peperangan Badar",
+        q: "Siapakah pemuda Quraisy yang terkenal sebagai pembawa panji dalam Perang Badar?",
+        options: ["Mus'ab bin Umair", "Ali bin Abi Talib", "Abu Jahal", "Utbah bin Rabi'ah"],
+        answer: 3
+      },
+      {
+        topic: "Peperangan Badar",
+        q: "Apakah gelaran yang diberikan kepada tentera Islam yang menyertai Peperangan Badar?",
+        options: ["Ahli Uhud", "Ahli Badar", "Kaum Ansar", "Kaum Muhajirin"],
+        answer: 1
+      }
+    ];
+
+    /* ==========================================================================
+       BAHAGIAN 2: SISTEM BUNYI SINTETIK (WEB AUDIO API)
+       ========================================================================== */
+    class SoundEngine {
+      constructor() {
+        this.ctx = null;
+        this.muted = false;
+      }
+
+      init() {
+        if (!this.ctx) {
+          const AudioCtx = window.AudioContext || window.webkitAudioContext;
+          if (AudioCtx) this.ctx = new AudioCtx();
+        }
+        if (this.ctx && this.ctx.state === 'suspended') {
+          this.ctx.resume();
+        }
+      }
+
+      playTone(freq, type, duration, delay = 0, vol = 0.25, slideTo = null) {
+        if (this.muted) return;
+        this.init();
+        if (!this.ctx) return;
+
+        const now = this.ctx.currentTime + delay;
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+
+        osc.type = type;
+        osc.frequency.setValueAtTime(freq, now);
+        if (slideTo) {
+          osc.frequency.exponentialRampToValueAtTime(slideTo, now + duration);
+        }
+
+        gain.gain.setValueAtTime(0.001, now);
+        gain.gain.linearRampToValueAtTime(vol, now + 0.02);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+
+        osc.connect(gain);
+        gain.connect(this.ctx.destination);
+
+        osc.start(now);
+        osc.stop(now + duration + 0.03);
+      }
+
+      playDiceRoll() {
+        for (let i = 0; i < 6; i++) {
+          const f = 260 + Math.random() * 240;
+          this.playTone(f, 'triangle', 0.06, i * 0.075, 0.22);
+        }
+      }
+
+      playStep() {
+        this.playTone(320, 'sine', 0.12, 0, 0.25, 520);
+      }
+
+      playCorrect() {
+        this.playTone(523.25, 'sine', 0.16, 0.00, 0.25);
+        this.playTone(659.25, 'sine', 0.16, 0.11, 0.25);
+        this.playTone(783.99, 'sine', 0.28, 0.22, 0.28);
+      }
+
+      playWrong() {
+        this.playTone(240, 'sawtooth', 0.18, 0.00, 0.16, 190);
+        this.playTone(185, 'sawtooth', 0.26, 0.16, 0.16, 145);
+      }
+
+      playLadderClimb() {
+        const notes = [392, 440, 493.88, 523.25, 587.33, 659.25, 783.99];
+        notes.forEach((n, idx) => {
+          this.playTone(n, 'triangle', 0.14, idx * 0.08, 0.24);
+        });
+      }
+
+      playSnakeSlide() {
+        this.playTone(640, 'sawtooth', 0.75, 0, 0.20, 130);
+        this.playTone(580, 'sine', 0.75, 0.05, 0.22, 110);
+      }
+
+      playVictory() {
+        const fanfare = [523.25, 659.25, 783.99, 1046.5, 783.99, 1046.5];
+        const times = [0, 0.14, 0.28, 0.44, 0.68, 0.84];
+        fanfare.forEach((n, i) => {
+          this.playTone(n, 'triangle', 0.28, times[i], 0.3);
+        });
+      }
+    }
+
+    const sfx = new SoundEngine();
+
+    /* ==========================================================================
+       BAHAGIAN 3: KONFIGURASI PAPAN 50 PETAK, 8 TANGGA & 5 ULAR
+       ========================================================================== */
+    const TOTAL_TILES = 50;
+
+    // 8 Tangga (Kaki -> Puncak) baring mendatar & bersebar sekata di seluruh papan
+    const LADDERS = {
+      2: 18,   // Kiri bawah -> kiri tengah
+      5: 19,   // Bawah tengah-kiri -> tengah
+      9: 28,   // Kanan bawah -> kanan tengah
+      12: 27,  // Baris 2 kanan -> tengah-kanan
+      15: 25,  // Baris 2 kiri-tengah -> tengah
+      21: 39,  // Baris 3 kiri -> baris 4 kiri
+      29: 44,  // Baris 3 kanan -> baris 4 kanan
+      32: 49   // Baris 4 kanan -> baris 5 kanan
+    };
+
+    // 5 Ular (Kepala -> Ekor) bersebar secara bersilang tanpa bertindih dengan tangga
+    const SNAKES = {
+      16: 4,
+      24: 7,
+      34: 13,
+      42: 26,
+      47: 30
+    };
+
+    const COLORS = {
+      tealDark: 0x0f766e,
+      creamSoft: 0xfdf6e3,
+      greenSoft: 0x86efac,
+      blueNavy: 0x1e3a8a,
+      pinkSoft: 0xf472b6
+    };
+
+    let gameState = {
+      mode: 1,
+      started: false,
+      currentPlayerIndex: 0,
+      isAnimating: false,
+      cameraMode: 'follow',
+      boardQuestions: [],
+      activeQuizContext: null,
+      players: [
+        { id: 1, name: "Pemain 1", gender: "boy", pos: 1, score: 0, mesh: null },
+        { id: 2, name: "Pemain 2", gender: "girl", pos: 1, score: 0, mesh: null }
+      ]
+    };
+
+    /* ==========================================================================
+       BAHAGIAN 4: INISIALISASI DUNIA 3D THREE.JS (PADANG PASIR ARAB LOW-POLY)
+       ========================================================================== */
+    let scene, camera, renderer, controls, clock;
+    let tilePositions = [];
+    let snakeObjects = [];
+    let arabNPCs = [];
+    let diceMesh = null;
+    let diceAnimState = { active: false, timer: 0, duration: 1.0, targetFace: 1, callback: null };
+
+    let camTargetPos = new THREE.Vector3(0, 26, 26);
+    let camTargetLook = new THREE.Vector3(0, 0, 0);
+    let userInteractingOrbit = false;
+
+    function initThreeJS() {
+      const container = document.getElementById('canvas-container');
+      clock = new THREE.Clock();
+
+      scene = new THREE.Scene();
+      scene.background = new THREE.Color(0xfef3c7);
+      scene.fog = new THREE.FogExp2(0xfde68a, 0.0115);
+
+      camera = new THREE.PerspectiveCamera(46, window.innerWidth / window.innerHeight, 0.1, 250);
+      camera.position.set(0, 28, 28);
+
+      renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+      renderer.shadowMap.enabled = true;
+      renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+      renderer.outputEncoding = THREE.sRGBEncoding;
+      container.appendChild(renderer.domElement);
+
+      controls = new THREE.OrbitControls(camera, renderer.domElement);
+      controls.enableDamping = true;
+      controls.dampingFactor = 0.07;
+      controls.maxPolarAngle = Math.PI / 2.15;
+      controls.minDistance = 8;
+      controls.maxDistance = 55;
+      controls.addEventListener('start', () => { userInteractingOrbit = true; });
+      controls.addEventListener('end', () => { userInteractingOrbit = false; });
+
+      const hemiLight = new THREE.HemisphereLight(0xfffbeb, 0xd97706, 0.78);
+      hemiLight.position.set(0, 40, 0);
+      scene.add(hemiLight);
+
+      const dirLight = new THREE.DirectionalLight(0xfff7ed, 0.95);
+      dirLight.position.set(22, 36, 18);
+      dirLight.castShadow = true;
+      dirLight.shadow.mapSize.width = 2048;
+      dirLight.shadow.mapSize.height = 2048;
+      dirLight.shadow.camera.near = 5;
+      dirLight.shadow.camera.far = 95;
+      const d = 28;
+      dirLight.shadow.camera.left = -d;
+      dirLight.shadow.camera.right = d;
+      dirLight.shadow.camera.top = d;
+      dirLight.shadow.camera.bottom = -d;
+      dirLight.shadow.bias = -0.0005;
+      scene.add(dirLight);
+
+      buildArabDesertEnvironment();
+      buildBoard50Tiles();
+      buildLadders3D();
+      buildSnakes3D();
+      buildDice3D();
+      spawnPlayerCharacters();
+
+      window.addEventListener('resize', onWindowResize);
+      animate();
+    }
+
+    function buildArabDesertEnvironment() {
+      const groundGeo = new THREE.PlaneGeometry(220, 220, 48, 48);
+      groundGeo.rotateX(-Math.PI / 2);
+      const posAttr = groundGeo.attributes.position;
+      for (let i = 0; i < posAttr.count; i++) {
+        const x = posAttr.getX(i);
+        const z = posAttr.getZ(i);
+        const distFromCenter = Math.sqrt(x * x + z * z);
+        if (distFromCenter > 17) {
+          const factor = Math.min((distFromCenter - 17) / 25, 1);
+          const wave = (Math.sin(x * 0.08) * Math.cos(z * 0.08) * 3.2 + Math.sin(x * 0.18 + z * 0.12) * 1.2) * factor;
+          posAttr.setY(i, Math.max(-0.3, wave));
+        } else {
+          posAttr.setY(i, -0.15);
+        }
+      }
+      groundGeo.computeVertexNormals();
+
+      const groundMat = new THREE.MeshStandardMaterial({
+        color: 0xf3d19e,
+        roughness: 0.92,
+        metalness: 0.02,
+        flatShading: true
+      });
+      const groundMesh = new THREE.Mesh(groundGeo, groundMat);
+      groundMesh.receiveShadow = true;
+      scene.add(groundMesh);
+
+      const duneMat = new THREE.MeshStandardMaterial({
+        color: 0xe8bd7d,
+        roughness: 0.9,
+        flatShading: true
+      });
+      const duneCoords = [
+        [-32, -28, 12, 5], [34, -30, 14, 6], [-38, 22, 11, 4.5],
+        [36, 26, 13, 5.5], [0, -42, 18, 7], [-45, -2, 14, 5.5]
+      ];
+      duneCoords.forEach(([x, z, r, h]) => {
+        const cone = new THREE.Mesh(new THREE.ConeGeometry(r, h, 7), duneMat);
+        cone.position.set(x, h * 0.42 - 0.5, z);
+        cone.rotation.y = Math.random() * Math.PI;
+        cone.receiveShadow = true;
+        scene.add(cone);
+      });
+
+      buildLowPolyMosque(-22, -21, 0.55);
+      buildLowPolyMosque(24, -20, -0.45);
+      buildBedouinTent(-23, 14, 0.7);
+      buildBedouinTent(22, 15, -0.8);
+
+      const palmLocations = [
+        [-17, -14], [-19, -9], [18, -13], [20, -7],
+        [-18, 18], [18, 19], [-26, 2], [26, 4], [-11, -22], [12, -23]
+      ];
+      palmLocations.forEach(([px, pz], idx) => {
+        buildDatePalm(px, pz, 0.85 + (idx % 3) * 0.18);
+      });
+
+      buildCuteCamel(-18.5, 4, 0.4);
+      buildCuteCamel(19.5, -1.5, -2.3);
+
+      const arabCoords = [
+        [-16.5, -4, 1.3], [-16.8, -2.2, 1.6],
+        [16.8, 7.5, -1.5], [17.2, 9.2, -1.8],
+        [-7, -18.5, 0.1], [8, -18.5, -0.2]
+      ];
+      arabCoords.forEach(([ax, az, rot], i) => {
+        const npc = createArabVillager(i);
+        npc.position.set(ax, -0.15, az);
+        npc.rotation.y = rot;
+        scene.add(npc);
+        arabNPCs.push({ group: npc, phase: i * 1.3 });
+      });
+    }
+
+    function buildLowPolyMosque(x, z, rotY) {
+      const mosque = new THREE.Group();
+      const wallMat = new THREE.MeshStandardMaterial({ color: 0xfdf6e3, flatShading: true, roughness: 0.8 });
+      const domeMat = new THREE.MeshStandardMaterial({ color: 0x0f766e, flatShading: true, roughness: 0.5 });
+      const goldMat = new THREE.MeshStandardMaterial({ color: 0xfbbf24, metalness: 0.4, roughness: 0.3 });
+
+      const base = new THREE.Mesh(new THREE.BoxGeometry(7, 4.2, 5.5), wallMat);
+      base.position.y = 2.1;
+      base.castShadow = true;
+      base.receiveShadow = true;
+      mosque.add(base);
+
+      const dome = new THREE.Mesh(new THREE.SphereGeometry(2.3, 12, 10, 0, Math.PI * 2, 0, Math.PI / 2), domeMat);
+      dome.position.y = 4.2;
+      dome.castShadow = true;
+      mosque.add(dome);
+
+      const spire = new THREE.Mesh(new THREE.ConeGeometry(0.18, 1.1, 6), goldMat);
+      spire.position.y = 6.9;
+      mosque.add(spire);
+
+      const minaret = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.7, 8.2, 8), wallMat);
+      minaret.position.set(4.3, 4.1, 1.8);
+      minaret.castShadow = true;
+      mosque.add(minaret);
+
+      const minaretCap = new THREE.Mesh(new THREE.ConeGeometry(0.75, 1.6, 8), domeMat);
+      minaretCap.position.set(4.3, 8.9, 1.8);
+      mosque.add(minaretCap);
+
+      mosque.position.set(x, -0.15, z);
+      mosque.rotation.y = rotY;
+      scene.add(mosque);
+    }
+
+    function buildBedouinTent(x, z, rotY) {
+      const tent = new THREE.Group();
+      const tentMat = new THREE.MeshStandardMaterial({ color: 0x1e3a8a, flatShading: true });
+      const stripeMat = new THREE.MeshStandardMaterial({ color: 0xfdf6e3, flatShading: true });
+
+      const roof = new THREE.Mesh(new THREE.ConeGeometry(3.4, 2.5, 4), tentMat);
+      roof.position.y = 1.25;
+      roof.rotation.y = Math.PI / 4;
+      roof.castShadow = true;
+      tent.add(roof);
+
+      const trim = new THREE.Mesh(new THREE.BoxGeometry(4.6, 0.35, 4.6), stripeMat);
+      trim.position.y = 0.25;
+      tent.add(trim);
+
+      tent.position.set(x, -0.15, z);
+      tent.rotation.y = rotY;
+      scene.add(tent);
+    }
+
+    function buildDatePalm(x, z, scale = 1) {
+      const palm = new THREE.Group();
+      const trunkMat = new THREE.MeshStandardMaterial({ color: 0x92400e, flatShading: true });
+      const leafMat = new THREE.MeshStandardMaterial({ color: 0x15803d, flatShading: true });
+
+      for (let i = 0; i < 5; i++) {
+        const seg = new THREE.Mesh(new THREE.CylinderGeometry(0.24 - i * 0.02, 0.30 - i * 0.02, 1.1, 6), trunkMat);
+        seg.position.set(Math.sin(i * 0.2) * 0.25, 0.55 + i * 1.0, 0);
+        seg.rotation.z = -0.06 * i;
+        seg.castShadow = true;
+        palm.add(seg);
+      }
+
+      const topPos = new THREE.Vector3(Math.sin(0.8) * 0.25, 5.2, 0);
+      for (let a = 0; a < 7; a++) {
+        const angle = (a / 7) * Math.PI * 2;
+        const leaf = new THREE.Mesh(new THREE.ConeGeometry(0.55, 2.6, 4), leafMat);
+        leaf.position.copy(topPos);
+        leaf.position.x += Math.cos(angle) * 1.05;
+        leaf.position.z += Math.sin(angle) * 1.05;
+        leaf.position.y -= 0.25;
+        leaf.rotation.z = -Math.cos(angle) * 1.15;
+        leaf.rotation.x = Math.sin(angle) * 1.15;
+        leaf.castShadow = true;
+        palm.add(leaf);
+      }
+
+      palm.position.set(x, -0.15, z);
+      palm.scale.setScalar(scale);
+      scene.add(palm);
+    }
+
+    function buildCuteCamel(x, z, rotY) {
+      const camel = new THREE.Group();
+      const furMat = new THREE.MeshStandardMaterial({ color: 0xd97706, flatShading: true });
+      const saddleMat = new THREE.MeshStandardMaterial({ color: 0x0f766e, flatShading: true });
+
+      const body = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.85, 1.9), furMat);
+      body.position.y = 1.45;
+      body.castShadow = true;
+      camel.add(body);
+
+      const hump = new THREE.Mesh(new THREE.ConeGeometry(0.55, 0.75, 6), furMat);
+      hump.position.set(0, 2.1, -0.05);
+      camel.add(hump);
+
+      const saddle = new THREE.Mesh(new THREE.BoxGeometry(1.18, 0.25, 0.85), saddleMat);
+      saddle.position.set(0, 1.9, -0.05);
+      camel.add(saddle);
+
+      const neck = new THREE.Mesh(new THREE.BoxGeometry(0.35, 1.1, 0.4), furMat);
+      neck.position.set(0, 2.0, 0.95);
+      neck.rotation.x = 0.35;
+      camel.add(neck);
+
+      const head = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.4, 0.65), furMat);
+      head.position.set(0, 2.55, 1.25);
+      camel.add(head);
+
+      [[-0.35, 0.65], [0.35, 0.65], [-0.35, -0.65], [0.35, -0.65]].forEach(([lx, lz]) => {
+        const leg = new THREE.Mesh(new THREE.BoxGeometry(0.22, 1.1, 0.22), furMat);
+        leg.position.set(lx, 0.55, lz);
+        leg.castShadow = true;
+        camel.add(leg);
+      });
+
+      camel.position.set(x, -0.15, z);
+      camel.rotation.y = rotY;
+      scene.add(camel);
+    }
+
+    function createArabVillager(variant) {
+      const person = new THREE.Group();
+      const robeColors = [0xfdf6e3, 0xe2e8f0, 0xfef3c7, 0xdbeafe];
+      const robeMat = new THREE.MeshStandardMaterial({ color: robeColors[variant % robeColors.length], flatShading: true });
+      const skinMat = new THREE.MeshStandardMaterial({ color: 0xd99b66, flatShading: true });
+      const keffiyehMat = new THREE.MeshStandardMaterial({ color: variant % 2 === 0 ? 0xffffff : 0xf472b6, flatShading: true });
+      const agalMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, flatShading: true });
+
+      const robe = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.46, 1.55, 8), robeMat);
+      robe.position.y = 0.78;
+      robe.castShadow = true;
+      person.add(robe);
+
+      const head = new THREE.Mesh(new THREE.SphereGeometry(0.28, 10, 10), skinMat);
+      head.position.y = 1.78;
+      person.add(head);
+
+      const ghutra = new THREE.Mesh(new THREE.CylinderGeometry(0.31, 0.36, 0.48, 8), keffiyehMat);
+      ghutra.position.set(0, 1.82, -0.04);
+      person.add(ghutra);
+
+      const agal = new THREE.Mesh(new THREE.TorusGeometry(0.29, 0.045, 6, 12), agalMat);
+      agal.rotation.x = Math.PI / 2;
+      agal.position.y = 1.98;
+      person.add(agal);
+
+      const rightArm = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.65, 0.16), robeMat);
+      rightArm.position.set(0.42, 1.25, 0);
+      rightArm.name = "waveArm";
+      person.add(rightArm);
+
+      return person;
+    }
+
+    function createTileTexture(num, type) {
+      const canvas = document.createElement('canvas');
+      canvas.width = 256;
+      canvas.height = 256;
+      const ctx = canvas.getContext('2d');
+
+      let bg = '#fdf6e3';
+      let border = '#0f766e';
+      let textCol = '#1e3a8a';
+      let badgeText = '';
+
+      if (num === 1) {
+        bg = '#86efac';
+        border = '#0f766e';
+        textCol = '#064e3b';
+        badgeText = 'MULA';
+      } else if (num === 50) {
+        bg = '#fde047';
+        border = '#0f766e';
+        textCol = '#0f766e';
+        badgeText = 'TAMAT 🏆';
+      } else if (type === 'ladder') {
+        bg = '#dcfce7';
+        border = '#16a34a';
+        textCol = '#15803d';
+        badgeText = '🪜 NAIK';
+      } else if (type === 'snake') {
+        bg = '#fce7f3';
+        border = '#db2777';
+        textCol = '#9d174d';
+        badgeText = '🐍 AWAS';
+      } else if (num % 2 === 0) {
+        bg = '#f5ebd6';
+      }
+
+      ctx.fillStyle = bg;
+      ctx.fillRect(0, 0, 256, 256);
+
+      ctx.strokeStyle = border;
+      ctx.lineWidth = 16;
+      ctx.strokeRect(12, 12, 232, 232);
+
+      ctx.fillStyle = textCol;
+      ctx.font = 'bold 108px "Fredoka", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(String(num), 128, badgeText ? 115 : 132);
+
+      if (badgeText) {
+        ctx.font = 'bold 34px "Plus Jakarta Sans", sans-serif';
+        ctx.fillText(badgeText, 128, 204);
+      }
+
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.encoding = THREE.sRGBEncoding;
+      return tex;
+    }
+
+    function buildBoard50Tiles() {
+      const cols = 10;
+      const rows = 5;
+      const spacing = 2.55;
+
+      const boardBase = new THREE.Mesh(
+        new THREE.BoxGeometry(cols * spacing + 1.4, 0.55, rows * spacing + 1.4),
+        new THREE.MeshStandardMaterial({ color: 0x0f766e, roughness: 0.7, flatShading: true })
+      );
+      boardBase.position.set(0, -0.1, 0);
+      boardBase.receiveShadow = true;
+      scene.add(boardBase);
+
+      tilePositions = [null];
+
+      for (let i = 1; i <= TOTAL_TILES; i++) {
+        const idx0 = i - 1;
+        const row = Math.floor(idx0 / cols);
+        let col = idx0 % cols;
+        if (row % 2 === 1) {
+          col = (cols - 1) - col;
+        }
+
+        const x = (col - (cols - 1) / 2) * spacing;
+        const z = ((rows - 1) / 2 - row) * spacing;
+
+        let tileType = 'normal';
+        if (LADDERS[i]) tileType = 'ladder';
+        else if (SNAKES[i]) tileType = 'snake';
+
+        const topTex = createTileTexture(i, tileType);
+        const sideMat = new THREE.MeshStandardMaterial({
+          color: tileType === 'ladder' ? 0x86efac : (tileType === 'snake' ? 0xf472b6 : 0xe7d8b1),
+          roughness: 0.7
+        });
+        const topMat = new THREE.MeshStandardMaterial({
+          map: topTex,
+          roughness: 0.55
+        });
+
+        const tileGeo = new THREE.BoxGeometry(2.32, 0.32, 2.32);
+        const materials = [sideMat, sideMat, topMat, sideMat, sideMat, sideMat];
+        const tileMesh = new THREE.Mesh(tileGeo, materials);
+        tileMesh.position.set(x, 0.32, z);
+        tileMesh.receiveShadow = true;
+        tileMesh.castShadow = true;
+        scene.add(tileMesh);
+
+        tilePositions[i] = new THREE.Vector3(x, 0.48, z);
+      }
+    }
+
+    function buildLadders3D() {
+      const railMat = new THREE.MeshStandardMaterial({ color: 0x92400e, roughness: 0.55, flatShading: true });
+      const rungMat = new THREE.MeshStandardMaterial({ color: 0xfbbf24, roughness: 0.45, flatShading: true });
+
+      Object.entries(LADDERS).forEach(([startStr, endStr]) => {
+        const startPos = tilePositions[Number(startStr)];
+        const endPos = tilePositions[Number(endStr)];
+
+        const ladderGroup = new THREE.Group();
+        const dir = new THREE.Vector3().subVectors(endPos, startPos);
+        const length = dir.length();
+
+        // Bina tangga baring mendatar (sepanjang paksi Z lokal, kedua-dua tiang rata di atas papan X-Z)
+        const railGeo = new THREE.CylinderGeometry(0.08, 0.08, length, 8);
+        railGeo.rotateX(Math.PI / 2);
+
+        const leftRail = new THREE.Mesh(railGeo, railMat);
+        leftRail.position.set(-0.34, 0, 0);
+        leftRail.castShadow = true;
+        leftRail.receiveShadow = true;
+        ladderGroup.add(leftRail);
+
+        const rightRail = new THREE.Mesh(railGeo, railMat);
+        rightRail.position.set(0.34, 0, 0);
+        rightRail.castShadow = true;
+        rightRail.receiveShadow = true;
+        ladderGroup.add(rightRail);
+
+        // Anak tangga baring melintang di antara dua tiang (paksi X)
+        const stepsCount = Math.max(5, Math.floor(length / 0.65));
+        const rungGeo = new THREE.CylinderGeometry(0.06, 0.06, 0.68, 8);
+        rungGeo.rotateZ(Math.PI / 2);
+
+        for (let s = 1; s < stepsCount; s++) {
+          const t = (s / stepsCount - 0.5) * length;
+          const rung = new THREE.Mesh(rungGeo, rungMat);
+          rung.position.set(0, 0, t);
+          rung.castShadow = true;
+          ladderGroup.add(rung);
+        }
+
+        // Letakkan tangga baring tepat di atas permukaan jubin papan
+        const mid = new THREE.Vector3().addVectors(startPos, endPos).multiplyScalar(0.5);
+        mid.y = 0.56;
+        ladderGroup.position.copy(mid);
+
+        // Halakan tangga tepat dari petak kaki ke petak puncak secara mendatar (leper)
+        ladderGroup.lookAt(endPos.x, mid.y, endPos.z);
+
+        scene.add(ladderGroup);
+      });
+    }
+
+    function getSnakeCurve(startPos, endPos, seed) {
+      const points = [];
+      const segments = 6;
+      const dir = new THREE.Vector3().subVectors(endPos, startPos);
+      const perp = new THREE.Vector3(-dir.z, 0, dir.x).normalize();
+
+      for (let i = 0; i <= segments; i++) {
+        const t = i / segments;
+        const pt = new THREE.Vector3().lerpVectors(startPos, endPos, t);
+        const wave = Math.sin(t * Math.PI * 2.5 + seed) * 0.85 * Math.sin(t * Math.PI);
+        pt.addScaledVector(perp, wave);
+        pt.y += 0.28 + Math.sin(t * Math.PI) * 0.18;
+        points.push(pt);
+      }
+      return new THREE.CatmullRomCurve3(points);
+    }
+
+    function buildSnakes3D() {
+      const snakeColors = [0xf472b6, 0x0f766e, 0xe11d48, 0x7c3aed, 0xd97706];
+      let idx = 0;
+
+      Object.entries(SNAKES).forEach(([headTileStr, tailTileStr]) => {
+        const headTile = Number(headTileStr);
+        const tailTile = Number(tailTileStr);
+        const startPos = tilePositions[headTile];
+        const endPos = tilePositions[tailTile];
+        const colorHex = snakeColors[idx % snakeColors.length];
+
+        const curve = getSnakeCurve(startPos, endPos, idx * 1.4);
+
+        const tubeGeo = new THREE.TubeGeometry(curve, 36, 0.22, 10, false);
+        const bodyMat = new THREE.MeshStandardMaterial({
+          color: colorHex,
+          roughness: 0.45,
+          flatShading: true
+        });
+        const bodyMesh = new THREE.Mesh(tubeGeo, bodyMat);
+        bodyMesh.castShadow = true;
+        scene.add(bodyMesh);
+
+        const headGroup = new THREE.Group();
+        const headGeo = new THREE.SphereGeometry(0.38, 12, 10);
+        headGeo.scale(1.1, 0.85, 1.35);
+        const headMesh = new THREE.Mesh(headGeo, bodyMat);
+        headMesh.castShadow = true;
+        headGroup.add(headMesh);
+
+        const eyeWhiteMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+        const pupilMat = new THREE.MeshBasicMaterial({ color: 0x0f172a });
+
+        [-0.2, 0.2].forEach(ex => {
+          const eyeW = new THREE.Mesh(new THREE.SphereGeometry(0.11, 8, 8), eyeWhiteMat);
+          eyeW.position.set(ex, 0.18, 0.24);
+          headGroup.add(eyeW);
+
+          const pupil = new THREE.Mesh(new THREE.SphereGeometry(0.06, 8, 8), pupilMat);
+          pupil.position.set(ex, 0.20, 0.33);
+          headGroup.add(pupil);
+        });
+
+        const tongueMat = new THREE.MeshBasicMaterial({ color: 0xef4444 });
+        const tongue = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.03, 0.35), tongueMat);
+        tongue.position.set(0, -0.05, 0.55);
+        headGroup.add(tongue);
+
+        const headPos = curve.getPoint(0);
+        headPos.y += 0.18;
+        headGroup.position.copy(headPos);
+        headGroup.lookAt(endPos.x, headPos.y, endPos.z);
+        scene.add(headGroup);
+
+        snakeObjects.push({
+          headTile,
+          tailTile,
+          curve,
+          headGroup,
+          baseY: headPos.y,
+          phase: idx * 1.1
+        });
+
+        idx++;
+      });
+    }
+
+    function createStudentCharacter3D(gender, playerNum) {
+      const charGroup = new THREE.Group();
+
+      const whiteCloth = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.65, flatShading: true });
+      const navyUniform = new THREE.MeshStandardMaterial({ color: COLORS.blueNavy, roughness: 0.7, flatShading: true });
+      const skinMat = new THREE.MeshStandardMaterial({ color: 0xf1c27d, roughness: 0.6, flatShading: true });
+      const accentColor = playerNum === 1 ? COLORS.tealDark : COLORS.pinkSoft;
+      const accentMat = new THREE.MeshStandardMaterial({ color: accentColor, roughness: 0.5, flatShading: true });
+      const shoeMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.8 });
+
+      const leftLeg = new THREE.Group();
+      const lLegMesh = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.48, 0.18), gender === 'boy' ? navyUniform : skinMat);
+      lLegMesh.position.y = 0.24;
+      lLegMesh.castShadow = true;
+      leftLeg.add(lLegMesh);
+      const lShoe = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.12, 0.28), shoeMat);
+      lShoe.position.set(0, 0.06, 0.04);
+      leftLeg.add(lShoe);
+      leftLeg.position.set(-0.14, 0, 0);
+      leftLeg.name = "leftLeg";
+      charGroup.add(leftLeg);
+
+      const rightLeg = new THREE.Group();
+      const rLegMesh = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.48, 0.18), gender === 'boy' ? navyUniform : skinMat);
+      rLegMesh.position.y = 0.24;
+      rLegMesh.castShadow = true;
+      rightLeg.add(rLegMesh);
+      const rShoe = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.12, 0.28), shoeMat);
+      rShoe.position.set(0, 0.06, 0.04);
+      rightLeg.add(rShoe);
+      rightLeg.position.set(0.14, 0, 0);
+      rightLeg.name = "rightLeg";
+      charGroup.add(rightLeg);
+
+      if (gender === 'girl') {
+        const skirt = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.34, 0.56, 8), navyUniform);
+        skirt.position.y = 0.52;
+        skirt.castShadow = true;
+        charGroup.add(skirt);
+
+        const baju = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.27, 0.52, 8), whiteCloth);
+        baju.position.y = 0.96;
+        baju.castShadow = true;
+        charGroup.add(baju);
+      } else {
+        const shirt = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.56, 0.32), whiteCloth);
+        shirt.position.y = 0.76;
+        shirt.castShadow = true;
+        charGroup.add(shirt);
+      }
+
+      const backpack = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.44, 0.18), accentMat);
+      backpack.position.set(0, 0.82, -0.22);
+      backpack.castShadow = true;
+      charGroup.add(backpack);
+
+      const leftArm = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.46, 0.14), whiteCloth);
+      leftArm.position.set(-0.34, 0.82, 0);
+      leftArm.castShadow = true;
+      leftArm.name = "leftArm";
+      charGroup.add(leftArm);
+
+      const rightArm = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.46, 0.14), whiteCloth);
+      rightArm.position.set(0.34, 0.82, 0);
+      rightArm.castShadow = true;
+      rightArm.name = "rightArm";
+      charGroup.add(rightArm);
+
+      const head = new THREE.Mesh(new THREE.SphereGeometry(0.26, 12, 12), skinMat);
+      head.position.y = 1.34;
+      head.castShadow = true;
+      charGroup.add(head);
+
+      const eyeMat = new THREE.MeshBasicMaterial({ color: 0x0f172a });
+      [-0.09, 0.09].forEach(ex => {
+        const eye = new THREE.Mesh(new THREE.SphereGeometry(0.032, 6, 6), eyeMat);
+        eye.position.set(ex, 1.35, 0.23);
+        charGroup.add(eye);
+      });
+
+      if (gender === 'girl') {
+        const tudungHead = new THREE.Mesh(new THREE.SphereGeometry(0.295, 12, 12), whiteCloth);
+        tudungHead.position.set(0, 1.36, -0.03);
+        charGroup.add(tudungHead);
+
+        const tudungDrape = new THREE.Mesh(new THREE.ConeGeometry(0.36, 0.56, 10), whiteCloth);
+        tudungDrape.position.set(0, 1.12, -0.02);
+        charGroup.add(tudungDrape);
+
+        const brooch = new THREE.Mesh(new THREE.SphereGeometry(0.055, 8, 8), accentMat);
+        brooch.position.set(0, 1.12, 0.24);
+        charGroup.add(brooch);
+      } else {
+        const kopiah = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.24, 0.16, 12), whiteCloth);
+        kopiah.position.set(0, 1.56, 0);
+        charGroup.add(kopiah);
+
+        const kopiahTrim = new THREE.Mesh(new THREE.CylinderGeometry(0.245, 0.245, 0.04, 12), accentMat);
+        kopiahTrim.position.set(0, 1.49, 0);
+        charGroup.add(kopiahTrim);
+      }
+
+      const ringGeo = new THREE.RingGeometry(0.32, 0.44, 20);
+      ringGeo.rotateX(-Math.PI / 2);
+      const ringMat = new THREE.MeshBasicMaterial({ color: accentColor, side: THREE.DoubleSide });
+      const baseRing = new THREE.Mesh(ringGeo, ringMat);
+      baseRing.position.y = 0.02;
+      charGroup.add(baseRing);
+
+      return charGroup;
+    }
+
+    function spawnPlayerCharacters() {
+      gameState.players.forEach(p => {
+        if (p.mesh) {
+          scene.remove(p.mesh);
+          p.mesh = null;
+        }
+      });
+
+      const activeCount = gameState.started ? gameState.mode : 2;
+      for (let i = 0; i < activeCount; i++) {
+        const p = gameState.players[i];
+        const mesh = createStudentCharacter3D(p.gender, p.id);
+        p.mesh = mesh;
+        scene.add(mesh);
+        placePlayerAtTileImmediate(i, p.pos);
+      }
+    }
+
+    function placePlayerAtTileImmediate(playerIdx, tileNum) {
+      const p = gameState.players[playerIdx];
+      if (!p || !p.mesh) return;
+      const basePos = tilePositions[tileNum];
+      const sameTile = gameState.mode === 2 && gameState.players[0].pos === gameState.players[1].pos;
+      const offsetX = sameTile ? (playerIdx === 0 ? -0.36 : 0.36) : 0;
+      p.mesh.position.set(basePos.x + offsetX, basePos.y, basePos.z);
+    }
+
+    function createDiceFaceTexture(dotsCount) {
+      const canvas = document.createElement('canvas');
+      canvas.width = 128;
+      canvas.height = 128;
+      const ctx = canvas.getContext('2d');
+
+      ctx.fillStyle = '#fdf6e3';
+      ctx.fillRect(0, 0, 128, 128);
+      ctx.strokeStyle = '#0f766e';
+      ctx.lineWidth = 10;
+      ctx.strokeRect(5, 5, 118, 118);
+
+      ctx.fillStyle = dotsCount === 1 || dotsCount === 6 ? '#db2777' : '#1e3a8a';
+      const dotPos = {
+        1: [[64, 64]],
+        2: [[36, 36], [92, 92]],
+        3: [[34, 34], [64, 64], [94, 94]],
+        4: [[36, 36], [92, 36], [36, 92], [92, 92]],
+        5: [[36, 36], [92, 36], [64, 64], [36, 92], [92, 92]],
+        6: [[36, 32], [92, 32], [36, 64], [92, 64], [36, 96], [92, 96]]
+      };
+
+      (dotPos[dotsCount] || []).forEach(([dx, dy]) => {
+        ctx.beginPath();
+        ctx.arc(dx, dy, 12, 0, Math.PI * 2);
+        ctx.fill();
+      });
+
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.encoding = THREE.sRGBEncoding;
+      return tex;
+    }
+
+    function buildDice3D() {
+      const faceOrder = [3, 4, 1, 6, 2, 5];
+      const mats = faceOrder.map(n => new THREE.MeshStandardMaterial({
+        map: createDiceFaceTexture(n),
+        roughness: 0.35
+      }));
+
+      diceMesh = new THREE.Mesh(new THREE.BoxGeometry(1.5, 1.5, 1.5), mats);
+      diceMesh.castShadow = true;
+      diceMesh.visible = false;
+      scene.add(diceMesh);
+    }
+
+    const DICE_TOP_ROTATIONS = {
+      1: new THREE.Euler(0, 0, 0),
+      6: new THREE.Euler(Math.PI, 0, 0),
+      2: new THREE.Euler(-Math.PI / 2, 0, 0),
+      5: new THREE.Euler(Math.PI / 2, 0, 0),
+      3: new THREE.Euler(0, 0, Math.PI / 2),
+      4: new THREE.Euler(0, 0, -Math.PI / 2)
+    };
+
+    /* ==========================================================================
+       BAHAGIAN 5: LOGIK PERMAINAN, SEMBUNYI HUD SEMENTARA & ANIMASI 3D
+       ========================================================================== */
+
+    // Menyembunyikan/memudarkan banner giliran & panel HUD sementara semasa pemain aktif bergerak
+    function setGameplayHudVisible(visible) {
+      const topBar = document.getElementById('hud-top-bar');
+      const statusBanner = document.getElementById('status-banner');
+      const diceWrapper = document.getElementById('dice-panel-wrapper');
+
+      if (!visible) {
+        topBar.classList.add('hud-hidden-active');
+        statusBanner.classList.add('hud-hidden-active');
+        diceWrapper.classList.add('dice-panel-hidden-active');
+      } else {
+        topBar.classList.remove('hud-hidden-active');
+        statusBanner.classList.remove('hud-hidden-active');
+        diceWrapper.classList.remove('dice-panel-hidden-active');
+      }
+    }
+
+    function setGameMode(mode) {
+      gameState.mode = mode;
+      const btn1 = document.getElementById('mode-1p');
+      const btn2 = document.getElementById('mode-2p');
+      const p2Card = document.getElementById('p2-config-card');
+
+      if (mode === 1) {
+        btn1.className = "btn-3d py-3 px-4 font-bold text-base sm:text-lg flex items-center justify-center gap-2 border-2 border-[#0f766e] bg-[#0f766e] text-[#fdf6e3] shadow-[0_5px_0_#115e59]";
+        btn2.className = "btn-3d py-3 px-4 font-bold text-base sm:text-lg flex items-center justify-center gap-2 border-2 border-[#0f766e] bg-white text-[#0f766e] shadow-[0_5px_0_#0f766e]";
+        p2Card.classList.add('hidden');
+      } else {
+        btn2.className = "btn-3d py-3 px-4 font-bold text-base sm:text-lg flex items-center justify-center gap-2 border-2 border-[#0f766e] bg-[#0f766e] text-[#fdf6e3] shadow-[0_5px_0_#115e59]";
+        btn1.className = "btn-3d py-3 px-4 font-bold text-base sm:text-lg flex items-center justify-center gap-2 border-2 border-[#0f766e] bg-white text-[#0f766e] shadow-[0_5px_0_#0f766e]";
+        p2Card.classList.remove('hidden');
+      }
+    }
+
+    function selectChar(playerNum, gender) {
+      gameState.players[playerNum - 1].gender = gender;
+      const boyBtn = document.getElementById(`p${playerNum}-char-boy`);
+      const girlBtn = document.getElementById(`p${playerNum}-char-girl`);
+
+      const activeClass = playerNum === 1
+        ? "p-2.5 rounded-2xl border-2 border-[#0f766e] bg-[#0f766e]/15 font-bold text-xs sm:text-sm text-[#0f766e] flex flex-col items-center gap-1 transition"
+        : "p-2.5 rounded-2xl border-2 border-[#f472b6] bg-[#f472b6]/20 font-bold text-xs sm:text-sm text-[#9d174d] flex flex-col items-center gap-1 transition";
+      const inactiveClass = "p-2.5 rounded-2xl border-2 border-gray-300 bg-white font-bold text-xs sm:text-sm text-gray-600 flex flex-col items-center gap-1 transition";
+
+      if (gender === 'boy') {
+        boyBtn.className = activeClass;
+        girlBtn.className = inactiveClass;
+      } else {
+        girlBtn.className = activeClass;
+        boyBtn.className = inactiveClass;
+      }
+      spawnPlayerCharacters();
+    }
+
+    function shuffleQuestions50() {
+      const arr = MASTER_QUESTIONS.map(item => ({ ...item }));
+      for (let i = arr.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [arr[i], arr[j]] = [arr[j], arr[i]];
+      }
+      gameState.boardQuestions = [null, ...arr];
+    }
+
+    function startGame() {
+      sfx.init();
+      sfx.playCorrect();
+
+      const p1Input = document.getElementById('p1-name').value.trim();
+      const p2Input = document.getElementById('p2-name').value.trim();
+
+      gameState.players[0].name = p1Input || "Pemain 1";
+      gameState.players[0].pos = 1;
+      gameState.players[0].score = 0;
+
+      gameState.players[1].name = p2Input || "Pemain 2";
+      gameState.players[1].pos = 1;
+      gameState.players[1].score = 0;
+
+      gameState.currentPlayerIndex = 0;
+      gameState.started = true;
+      gameState.isAnimating = false;
+      gameState.cameraMode = 'follow';
+
+      shuffleQuestions50();
+      spawnPlayerCharacters();
+
+      document.getElementById('start-screen').classList.add('hidden');
+      document.getElementById('game-hud').classList.remove('hidden');
+      setGameplayHudVisible(true);
+
+      document.getElementById('hud-p1-name').textContent = gameState.players[0].name;
+      document.getElementById('hud-p1-icon').textContent = gameState.players[0].gender === 'boy' ? '👦🏽' : '🧕🏽';
+
+      const p2HudCard = document.getElementById('hud-p2-card');
+      if (gameState.mode === 2) {
+        p2HudCard.classList.remove('hidden');
+        document.getElementById('hud-p2-name').textContent = gameState.players[1].name;
+        document.getElementById('hud-p2-icon').textContent = gameState.players[1].gender === 'boy' ? '👦🏽' : '🧕🏽';
+      } else {
+        p2HudCard.classList.add('hidden');
+      }
+
+      updateHUDState();
+    }
+
+    function updateHUDState() {
+      const p1 = gameState.players[0];
+      const p2 = gameState.players[1];
+      const activeP = gameState.players[gameState.currentPlayerIndex];
+
+      document.getElementById('hud-p1-pos').textContent = p1.pos;
+      document.getElementById('hud-p1-score').textContent = p1.score;
+      document.getElementById('hud-p2-pos').textContent = p2.pos;
+      document.getElementById('hud-p2-score').textContent = p2.score;
+
+      const p1Card = document.getElementById('hud-p1-card');
+      const p2Card = document.getElementById('hud-p2-card');
+      const p1Badge = document.getElementById('hud-p1-turn-badge');
+      const p2Badge = document.getElementById('hud-p2-turn-badge');
+
+      if (gameState.currentPlayerIndex === 0) {
+        p1Card.classList.add('ring-4', 'ring-[#86efac]');
+        p1Card.classList.remove('opacity-75');
+        p1Badge.classList.remove('hidden');
+
+        p2Card.classList.remove('ring-4', 'ring-[#f472b6]');
+        p2Card.classList.add('opacity-75');
+        p2Badge.classList.add('hidden');
+      } else {
+        p2Card.classList.add('ring-4', 'ring-[#f472b6]');
+        p2Card.classList.remove('opacity-75');
+        p2Badge.classList.remove('hidden');
+
+        p1Card.classList.remove('ring-4', 'ring-[#86efac]');
+        p1Card.classList.add('opacity-75');
+        p1Badge.classList.add('hidden');
+      }
+
+      document.getElementById('dice-turn-label').textContent = `Giliran ${activeP.name}`;
+      document.getElementById('status-text').textContent = `Giliran ${activeP.name} — Tekan "Baling Dadu" untuk bergerak!`;
+      document.getElementById('roll-dice-btn').disabled = gameState.isAnimating;
+    }
+
+    function handleRollDice() {
+      if (gameState.isAnimating) return;
+      gameState.isAnimating = true;
+      document.getElementById('roll-dice-btn').disabled = true;
+
+      // Sembunyikan banner giliran & panel HUD sementara supaya papan 3D jelas
+      setGameplayHudVisible(false);
+
+      const rolledNum = Math.floor(Math.random() * 6) + 1;
+      const activeP = gameState.players[gameState.currentPlayerIndex];
+
+      sfx.playDiceRoll();
+
+      const diceBox = document.getElementById('dice-display-box');
+      let tickCount = 0;
+      const uiTicker = setInterval(() => {
+        diceBox.textContent = Math.floor(Math.random() * 6) + 1;
+        tickCount++;
+        if (tickCount >= 10) {
+          clearInterval(uiTicker);
+          diceBox.textContent = rolledNum;
+        }
+      }, 85);
+
+      diceMesh.visible = true;
+      diceMesh.position.set(activeP.mesh.position.x, activeP.mesh.position.y + 3.2, activeP.mesh.position.z);
+      diceAnimState = {
+        active: true,
+        timer: 0,
+        duration: 0.95,
+        targetFace: rolledNum,
+        callback: () => {
+          setTimeout(() => {
+            diceMesh.visible = false;
+            movePlayerSteps(gameState.currentPlayerIndex, rolledNum);
+          }, 360);
+        }
+      };
+    }
+
+    async function movePlayerSteps(playerIdx, steps) {
+      const player = gameState.players[playerIdx];
+      let remaining = steps;
+
+      while (remaining > 0 && player.pos < TOTAL_TILES) {
+        const nextTile = player.pos + 1;
+        await animateSingleHop(playerIdx, player.pos, nextTile);
+        player.pos = nextTile;
+        remaining--;
+      }
+
+      placePlayerAtTileImmediate(playerIdx, player.pos);
+      if (gameState.mode === 2) {
+        placePlayerAtTileImmediate(1 - playerIdx, gameState.players[1 - playerIdx].pos);
+      }
+
+      openQuizForTile(playerIdx, player.pos);
+    }
+
+    function animateSingleHop(playerIdx, fromTile, toTile) {
+      return new Promise(resolve => {
+        const player = gameState.players[playerIdx];
+        const mesh = player.mesh;
+        const startVec = mesh.position.clone();
+        const endVec = tilePositions[toTile].clone();
+
+        mesh.lookAt(endVec.x, mesh.position.y, endVec.z);
+        sfx.playStep();
+
+        const duration = 340;
+        const startTime = performance.now();
+
+        const leftLeg = mesh.getObjectByName("leftLeg");
+        const rightLeg = mesh.getObjectByName("rightLeg");
+        const leftArm = mesh.getObjectByName("leftArm");
+        const rightArm = mesh.getObjectByName("rightArm");
+
+        function stepFrame(now) {
+          const t = Math.min((now - startTime) / duration, 1);
+          const arcY = Math.sin(t * Math.PI) * 0.85;
+
+          mesh.position.x = THREE.MathUtils.lerp(startVec.x, endVec.x, t);
+          mesh.position.z = THREE.MathUtils.lerp(startVec.z, endVec.z, t);
+          mesh.position.y = THREE.MathUtils.lerp(startVec.y, endVec.y, t) + arcY;
+
+          const swing = Math.sin(t * Math.PI * 2) * 0.65;
+          if (leftLeg && rightLeg) {
+            leftLeg.rotation.x = swing;
+            rightLeg.rotation.x = -swing;
+          }
+          if (leftArm && rightArm) {
+            leftArm.rotation.x = -swing;
+            rightArm.rotation.x = swing;
+          }
+
+          if (t < 1) {
+            requestAnimationFrame(stepFrame);
+          } else {
+            if (leftLeg && rightLeg) { leftLeg.rotation.x = 0; rightLeg.rotation.x = 0; }
+            if (leftArm && rightArm) { leftArm.rotation.x = 0; rightArm.rotation.x = 0; }
+            resolve();
+          }
+        }
+        requestAnimationFrame(stepFrame);
+      });
+    }
+
+    function openQuizForTile(playerIdx, tileNum) {
+      const player = gameState.players[playerIdx];
+      const qObj = gameState.boardQuestions[tileNum];
+
+      const isLadder = Boolean(LADDERS[tileNum]);
+      const isSnake = Boolean(SNAKES[tileNum]);
+
+      gameState.activeQuizContext = {
+        playerIdx,
+        tileNum,
+        qObj,
+        isLadder,
+        ladderTarget: LADDERS[tileNum] || null,
+        isSnake,
+        snakeTarget: SNAKES[tileNum] || null,
+        answeredCorrectly: false
+      };
+
+      document.getElementById('quiz-tile-badge').textContent = `Petak #${tileNum}`;
+      document.getElementById('quiz-topic-badge').textContent = qObj.topic;
+      document.getElementById('quiz-player-badge').textContent = player.name;
+      document.getElementById('quiz-question-text').textContent = qObj.q;
+
+      const specialBanner = document.getElementById('quiz-special-banner');
+      const specialIcon = document.getElementById('quiz-special-icon');
+      const specialText = document.getElementById('quiz-special-text');
+
+      if (isLadder) {
+        specialBanner.className = "mb-4 p-3 rounded-2xl font-display font-bold text-sm sm:text-base flex items-center gap-2.5 bg-[#86efac]/50 border-2 border-[#16a34a] text-[#064e3b]";
+        specialIcon.textContent = "🪜";
+        specialText.textContent = `CABARAN TANGGA (${tileNum} → ${LADDERS[tileNum]})! Jawab BETUL untuk naik tangga!`;
+        specialBanner.classList.remove('hidden');
+      } else if (isSnake) {
+        specialBanner.className = "mb-4 p-3 rounded-2xl font-display font-bold text-sm sm:text-base flex items-center gap-2.5 bg-[#f472b6]/25 border-2 border-[#db2777] text-[#9d174d]";
+        specialIcon.textContent = "🐍";
+        specialText.textContent = `AWAS KEPALA ULAR (${tileNum} → ${SNAKES[tileNum]})! Jawab BETUL untuk selamat daripada jatuh!`;
+        specialBanner.classList.remove('hidden');
+      } else {
+        specialBanner.classList.add('hidden');
+      }
+
+      const optionsGrid = document.getElementById('quiz-options-grid');
+      optionsGrid.innerHTML = '';
+      const letters = ['A', 'B', 'C', 'D'];
+
+      qObj.options.forEach((optText, idx) => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = "w-full text-left p-3.5 sm:p-4 rounded-2xl border-2 border-[#0f766e]/40 bg-white hover:bg-[#86efac]/25 hover:border-[#0f766e] transition font-bold text-sm sm:text-lg text-[#1e3a8a] flex items-start gap-3 shadow-sm cursor-pointer";
+        btn.innerHTML = `
+          <span class="w-8 h-8 rounded-xl bg-[#0f766e] text-[#fdf6e3] font-display font-bold flex items-center justify-center shrink-0 mt-0.5">${letters[idx]}</span>
+          <span class="leading-snug">${optText}</span>
+        `;
+        btn.onclick = () => submitQuizAnswer(idx, btn);
+        optionsGrid.appendChild(btn);
+      });
+
+      document.getElementById('quiz-feedback-box').classList.add('hidden');
+      document.getElementById('quiz-continue-wrap').classList.add('hidden');
+
+      const modal = document.getElementById('quiz-modal');
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+    }
+
+    function submitQuizAnswer(selectedIndex, clickedBtn) {
+      const ctx = gameState.activeQuizContext;
+      if (!ctx || ctx.resolved) return;
+      ctx.resolved = true;
+
+      const isCorrect = selectedIndex === ctx.qObj.answer;
+      ctx.answeredCorrectly = isCorrect;
+
+      const player = gameState.players[ctx.playerIdx];
+      if (isCorrect) {
+        player.score += 1;
+        sfx.playCorrect();
+      } else {
+        sfx.playWrong();
+      }
+
+      const buttons = document.getElementById('quiz-options-grid').querySelectorAll('button');
+      buttons.forEach((b, i) => {
+        b.disabled = true;
+        b.classList.remove('hover:bg-[#86efac]/25');
+        if (i === ctx.qObj.answer) {
+          b.className = "w-full text-left p-3.5 sm:p-4 rounded-2xl border-3 border-[#16a34a] bg-[#86efac]/60 font-bold text-sm sm:text-lg text-[#064e3b] flex items-start gap-3";
+        } else if (i === selectedIndex && !isCorrect) {
+          b.className = "w-full text-left p-3.5 sm:p-4 rounded-2xl border-3 border-[#e11d48] bg-[#f472b6]/35 font-bold text-sm sm:text-lg text-[#881337] flex items-start gap-3";
+        } else {
+          b.classList.add('opacity-55');
+        }
+      });
+
+      const fbBox = document.getElementById('quiz-feedback-box');
+      const fbTitle = document.getElementById('quiz-feedback-title');
+      const fbDesc = document.getElementById('quiz-feedback-desc');
+      const letters = ['A', 'B', 'C', 'D'];
+      const correctStr = `${letters[ctx.qObj.answer]}. ${ctx.qObj.options[ctx.qObj.answer]}`;
+
+      if (isCorrect) {
+        fbBox.className = "p-4 rounded-2xl mb-4 border-2 border-[#16a34a] bg-[#dcfce7] text-[#064e3b] text-sm sm:text-base font-bold";
+        if (ctx.isLadder) {
+          fbTitle.textContent = "🎉 SYABAS! JAWAPAN TEPAT!";
+          fbDesc.textContent = `Anda berjaya menawan cabaran tangga dan akan memanjat naik dari Petak ${ctx.tileNum} ke Petak ${ctx.ladderTarget}!`;
+        } else if (ctx.isSnake) {
+          fbTitle.textContent = "🛡️ ALHAMDULILLAH! SELAMAT DARIPADA ULAR!";
+          fbDesc.textContent = `Jawapan penyelamat anda tepat! Anda kekal selamat di Petak ${ctx.tileNum} tanpa jatuh.`;
+        } else {
+          fbTitle.textContent = "✅ MASYA-ALLAH, JAWAPAN BETUL!";
+          fbDesc.textContent = "Teruskan usaha menguasai ilmu Sirah Pejuang Islam!";
+        }
+      } else {
+        fbBox.className = "p-4 rounded-2xl mb-4 border-2 border-[#db2777] bg-[#fce7f3] text-[#9d174d] text-sm sm:text-base font-bold";
+        if (ctx.isLadder) {
+          fbTitle.textContent = "💡 KURANG TEPAT — KEKAL DI PETAK ASAL";
+          fbDesc.textContent = `Jawapan sebenar ialah: ${correctStr}. Anda tidak dapat menaiki tangga kali ini.`;
+        } else if (ctx.isSnake) {
+          fbTitle.textContent = "🐍 OH TIDAK! TERGELINCIR TURUN ULAR!";
+          fbDesc.textContent = `Jawapan sebenar ialah: ${correctStr}. Ular menolak anda turun dari Petak ${ctx.tileNum} ke Petak ${ctx.snakeTarget}!`;
+        } else {
+          fbTitle.textContent = "📘 JAWAPAN KURANG TEPAT";
+          fbDesc.textContent = `Jawapan yang betul ialah: ${correctStr}`;
+        }
+      }
+
+      fbBox.classList.remove('hidden');
+      document.getElementById('quiz-continue-wrap').classList.remove('hidden');
+    }
+
+    async function closeQuizAndProceed() {
+      const ctx = gameState.activeQuizContext;
+      const modal = document.getElementById('quiz-modal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+
+      if (!ctx) return;
+      const player = gameState.players[ctx.playerIdx];
+
+      // Kekalkan HUD tersembunyi semasa memanjat tangga atau menggelongsor ular supaya papan jelas kelihatan
+      setGameplayHudVisible(false);
+
+      if (ctx.isLadder && ctx.answeredCorrectly) {
+        sfx.playLadderClimb();
+        await animateLadderClimb(ctx.playerIdx, ctx.tileNum, ctx.ladderTarget);
+        player.pos = ctx.ladderTarget;
+      } else if (ctx.isSnake && !ctx.answeredCorrectly) {
+        sfx.playSnakeSlide();
+        await animateSnakeSlideDown(ctx.playerIdx, ctx.tileNum, ctx.snakeTarget);
+        player.pos = ctx.snakeTarget;
+      }
+
+      placePlayerAtTileImmediate(ctx.playerIdx, player.pos);
+      if (gameState.mode === 2) {
+        placePlayerAtTileImmediate(1 - ctx.playerIdx, gameState.players[1 - ctx.playerIdx].pos);
+      }
+
+      if (player.pos >= TOTAL_TILES) {
+        setGameplayHudVisible(true);
+        triggerVictory(ctx.playerIdx);
+        return;
+      }
+
+      if (gameState.mode === 2) {
+        gameState.currentPlayerIndex = 1 - gameState.currentPlayerIndex;
+      }
+
+      gameState.isAnimating = false;
+      gameState.activeQuizContext = null;
+      updateHUDState();
+
+      // Pulihkan banner giliran & panel HUD selepas pergerakan selesai
+      setGameplayHudVisible(true);
+    }
+
+    function animateLadderClimb(playerIdx, fromTile, toTile) {
+      return new Promise(resolve => {
+        const mesh = gameState.players[playerIdx].mesh;
+        const startVec = tilePositions[fromTile].clone();
+        const endVec = tilePositions[toTile].clone();
+        mesh.lookAt(endVec.x, mesh.position.y, endVec.z);
+
+        const duration = 950;
+        const startTime = performance.now();
+
+        function frame(now) {
+          const t = Math.min((now - startTime) / duration, 1);
+          const ease = t < 0.5 ? 2 * t * t : -1 + (4 - 2 * t) * t;
+          mesh.position.lerpVectors(startVec, endVec, ease);
+          mesh.position.y += Math.sin(t * Math.PI) * 0.65;
+          if (t < 1) requestAnimationFrame(frame);
+          else resolve();
+        }
+        requestAnimationFrame(frame);
+      });
+    }
+
+    function animateSnakeSlideDown(playerIdx, headTile, tailTile) {
+      return new Promise(resolve => {
+        const mesh = gameState.players[playerIdx].mesh;
+        const snakeObj = snakeObjects.find(s => s.headTile === headTile);
+        const startVec = tilePositions[headTile].clone();
+        const endVec = tilePositions[tailTile].clone();
+
+        const duration = 1150;
+        const startTime = performance.now();
+
+        function frame(now) {
+          const t = Math.min((now - startTime) / duration, 1);
+          if (snakeObj && snakeObj.curve) {
+            const pt = snakeObj.curve.getPoint(t);
+            mesh.position.set(pt.x, pt.y + 0.15, pt.z);
+            mesh.rotation.y += 0.22;
+          } else {
+            mesh.position.lerpVectors(startVec, endVec, t);
+          }
+
+          if (t < 1) {
+            requestAnimationFrame(frame);
+          } else {
+            mesh.rotation.y = 0;
+            resolve();
+          }
+        }
+        requestAnimationFrame(frame);
+      });
+    }
+
+    function triggerVictory(winnerIdx) {
+      sfx.playVictory();
+      const winner = gameState.players[winnerIdx];
+      document.getElementById('winner-title').textContent = `Tahniah, ${winner.name}!`;
+      document.getElementById('winner-subtitle').textContent =
+        `Berjaya menamatkan Jejak Pejuang Islam di Petak 50 dengan ${winner.score} jawapan tepat!`;
+
+      const statsBox = document.getElementById('final-stats-box');
+      if (gameState.mode === 1) {
+        statsBox.innerHTML = `
+          <div class="flex justify-between text-[#0f766e]">
+            <span>🧑 ${winner.name}</span>
+            <span>Petak: ${winner.pos}/50 • Jawapan Betul: ${winner.score}</span>
+          </div>
+        `;
+      } else {
+        const p1 = gameState.players[0];
+        const p2 = gameState.players[1];
+        statsBox.innerHTML = `
+          <div class="flex justify-between text-[#0f766e]">
+            <span>${p1.gender === 'boy' ? '👦🏽' : '🧕🏽'} ${p1.name}</span>
+            <span>Petak: ${p1.pos}/50 • Betul: ${p1.score}</span>
+          </div>
+          <div class="flex justify-between text-[#9d174d] pt-2 border-t border-gray-200">
+            <span>${p2.gender === 'boy' ? '👦🏽' : '🧕🏽'} ${p2.name}</span>
+            <span>Petak: ${p2.pos}/50 • Betul: ${p2.score}</span>
+          </div>
+        `;
+      }
+
+      spawnConfetti();
+      const vModal = document.getElementById('victory-modal');
+      vModal.classList.remove('hidden');
+      vModal.classList.add('flex');
+    }
+
+    function spawnConfetti() {
+      const palette = ['#0f766e', '#86efac', '#1e3a8a', '#f472b6', '#fbbf24'];
+      for (let i = 0; i < 65; i++) {
+        const el = document.createElement('div');
+        el.className = 'confetti-piece';
+        el.style.left = Math.random() * 100 + 'vw';
+        el.style.backgroundColor = palette[i % palette.length];
+        el.style.borderRadius = i % 2 === 0 ? '50%' : '4px';
+        el.style.animationDuration = (2.2 + Math.random() * 2.2) + 's';
+        el.style.animationDelay = (Math.random() * 0.6) + 's';
+        document.body.appendChild(el);
+        setTimeout(() => el.remove(), 4800);
+      }
+    }
+
+    function resetToMenu() {
+      document.getElementById('victory-modal').classList.add('hidden');
+      document.getElementById('victory-modal').classList.remove('flex');
+      document.getElementById('game-hud').classList.add('hidden');
+      document.getElementById('start-screen').classList.remove('hidden');
+
+      gameState.started = false;
+      gameState.isAnimating = false;
+      gameState.players[0].pos = 1;
+      gameState.players[1].pos = 1;
+      spawnPlayerCharacters();
+    }
+
+    function toggleCameraView() {
+      gameState.cameraMode = gameState.cameraMode === 'follow' ? 'overview' : 'follow';
+      document.getElementById('cam-mode-label').textContent =
+        gameState.cameraMode === 'follow' ? 'Pandangan Papan' : 'Ikut Watak';
+    }
+
+    function toggleAudio() {
+      sfx.muted = !sfx.muted;
+      document.getElementById('btn-audio-toggle').textContent = sfx.muted ? '🔇' : '🔊';
+    }
+
+    function toggleHelpModal(show) {
+      const m = document.getElementById('help-modal');
+      if (show) {
+        m.classList.remove('hidden');
+        m.classList.add('flex');
+      } else {
+        m.classList.add('hidden');
+        m.classList.remove('flex');
+      }
+    }
+
+    function toggleFullscreen() {
+      if (!document.fullscreenElement) {
+        document.documentElement.requestFullscreen().catch(() => {});
+      } else {
+        document.exitFullscreen().catch(() => {});
+      }
+    }
+
+    function onWindowResize() {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    }
+
+    function animate() {
+      requestAnimationFrame(animate);
+      const dt = clock.getDelta();
+      const elapsed = clock.getElapsedTime();
+
+      snakeObjects.forEach(s => {
+        s.headGroup.position.y = s.baseY + Math.sin(elapsed * 3.2 + s.phase) * 0.14;
+        s.headGroup.rotation.z = Math.sin(elapsed * 2.5 + s.phase) * 0.22;
+      });
+
+      arabNPCs.forEach(npc => {
+        const arm = npc.group.getObjectByName("waveArm");
+        if (arm) {
+          arm.rotation.z = 2.4 + Math.sin(elapsed * 2.6 + npc.phase) * 0.35;
+        }
+      });
+
+      if (diceAnimState.active && diceMesh) {
+        diceAnimState.timer += dt;
+        const progress = Math.min(diceAnimState.timer / diceAnimState.duration, 1);
+
+        if (progress < 0.78) {
+          diceMesh.rotation.x += dt * 15;
+          diceMesh.rotation.y += dt * 18;
+          diceMesh.rotation.z += dt * 12;
+          diceMesh.position.y = 3.4 + Math.abs(Math.sin(progress * Math.PI * 3)) * 1.4;
+        } else {
+          const targetEuler = DICE_TOP_ROTATIONS[diceAnimState.targetFace];
+          diceMesh.rotation.x = THREE.MathUtils.lerp(diceMesh.rotation.x, targetEuler.x, 0.28);
+          diceMesh.rotation.y = THREE.MathUtils.lerp(diceMesh.rotation.y, targetEuler.y, 0.28);
+          diceMesh.rotation.z = THREE.MathUtils.lerp(diceMesh.rotation.z, targetEuler.z, 0.28);
+          diceMesh.position.y = THREE.MathUtils.lerp(diceMesh.position.y, 2.7, 0.25);
+        }
+
+        if (progress >= 1) {
+          diceAnimState.active = false;
+          if (diceAnimState.callback) diceAnimState.callback();
+        }
+      }
+
+      if (!gameState.started) {
+        const angle = elapsed * 0.18;
+        camTargetPos.set(Math.sin(angle) * 26, 22, Math.cos(angle) * 26);
+        camTargetLook.set(0, 0.5, 0);
+
+        camera.position.lerp(camTargetPos, 0.04);
+        controls.target.lerp(camTargetLook, 0.06);
+      } else if (!userInteractingOrbit) {
+        if (gameState.cameraMode === 'overview') {
+          camTargetPos.set(0, 24, 21);
+          camTargetLook.set(0, 0.2, 0);
+        } else {
+          const activeP = gameState.players[gameState.currentPlayerIndex];
+          if (activeP && activeP.mesh) {
+            const pPos = activeP.mesh.position;
+            camTargetPos.set(pPos.x * 0.72, pPos.y + 9.5, pPos.z + 10.5);
+            camTargetLook.set(pPos.x, pPos.y + 0.8, pPos.z - 0.8);
+          }
+        }
+        camera.position.lerp(camTargetPos, 0.045);
+        controls.target.lerp(camTargetLook, 0.07);
+      }
+
+      controls.update();
+      renderer.render(scene, camera);
+    }
+
+    window.onload = function () {
+      initThreeJS();
+    };
+  </script>
+</body>
+</html>
